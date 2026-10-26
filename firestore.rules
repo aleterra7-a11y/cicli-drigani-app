@@ -1,0 +1,84 @@
+rules_version = '2';
+
+// Ruoli nel token di accesso (impostati solo dalle Cloud Functions di amministrazione):
+//   admin      → tutto
+//   magazzino  → entrate/uscite, inventario, montaggi, preventivi (anche conversione), clienti
+//   banco      → preventivi, clienti, montaggi; sola lettura del resto
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function role() { return signedIn() ? request.auth.token.get('role', null) : null; }
+    function active() { return role() in ['admin', 'magazzino', 'banco']; }
+    function isAdmin() { return role() == 'admin'; }
+    function warehouse() { return role() in ['admin', 'magazzino']; }
+    function onlyChanged(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
+
+    // Profili utenti: ognuno legge i colleghi (nomi nello storico), l'admin li vede tutti.
+    // Ruolo e stato attivo li cambia solo la Cloud Function di amministrazione.
+    match /users/{uid} {
+      allow read: if active() || (signedIn() && request.auth.uid == uid);
+      allow update: if signedIn() && request.auth.uid == uid
+                    && onlyChanged(['displayName', 'notifyMuted', 'updatedAt']);
+    }
+
+    // Token notifiche: ciascuno solo il proprio
+    match /fcmTokens/{uid} {
+      allow read, write: if signedIn() && request.auth.uid == uid;
+    }
+
+    match /system_settings/{id} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+
+    // Numerazioni progressive (aggiornate in transazione)
+    match /counters/{id} {
+      allow read: if active();
+      allow write: if (id == 'goods' && warehouse())
+                   || (id.matches('quotes-[0-9]{4}') && active());
+    }
+
+    match /goods/{id} {
+      allow read: if active();
+      allow create, update: if warehouse();
+      allow delete: if warehouse();
+    }
+
+    match /inventory/{id} {
+      allow read: if active();
+      allow write: if warehouse();
+    }
+
+    match /suppliers/{id} {
+      allow read: if active();
+      allow write: if warehouse();
+    }
+
+    match /assemblies/{id} {
+      allow read, write: if active();
+    }
+
+    match /quotes/{id} {
+      allow read: if active();
+      allow create, update: if active();
+      allow delete: if role() in ['admin', 'banco'];
+    }
+
+    match /customers/{id} {
+      allow read, create, update: if active();
+      allow delete: if isAdmin();
+    }
+
+    // Storico: chiunque registra le PROPRIE azioni; nessuno lo altera tranne l'admin
+    match /historyLogs/{id} {
+      allow read: if active();
+      allow create: if active() && request.resource.data.user == request.auth.token.email;
+      allow update, delete: if isAdmin();
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

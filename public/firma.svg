@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 550 300" width="550" height="300">
+  <style>
+    .title-text {
+      font-family: 'Arial', 'Helvetica Neue', Helvetica, sans-serif;
+      font-weight: 900;
+      font-size: 32px;
+      letter-spacing: 1.5px;
+      fill: #111111;
+      text-anchor: middle;
+    }
+    .info-text {
+      font-family: 'Arial', 'Helvetica Neue', Helvetica, sans-serif;
+      font-weight: bold;
+      font-size: 15px;
+      fill: #222222;
+      text-anchor: middle;
+    }
+  </style>
+  
+  <!-- Content Background (White for clear printing) -->
+  <rect width="100%" height="100%" fill="#ffffff" />
+
+  <!-- Stamp Body Group -->
+  <g id="stamp-body">
+    <!-- Left horizontal bar -->
+    <line x1="15" y1="52" x2="65" y2="52" stroke="#222" stroke-width="2.5" />
+    
+    <!-- Main Title -->
+    <text x="275" y="62" class="title-text">CICLI DRIGANI S.r.l.</text>
+    
+    <!-- Right horizontal bar -->
+    <line x1="485" y1="52" x2="535" y2="52" stroke="#222" stroke-width="2.5" stroke-linecap="round" />
+    
+    <!-- Details Lines -->
+    <text x="275" y="98" class="info-text">Sede Leg.: Via Camandona 16/D - 10073 Ciriè (TO)</text>
+    <text x="275" y="128" class="info-text">Sede Operativa: Via Lanzo 207</text>
+    <text x="275" y="158" class="info-text">10071 Borgaro T.se (TO)</text>
+    <text x="275" y="188" class="info-text">Telef. 011.9968450</text>
+    <text x="275" y="222" class="info-text">P. IVA / Cod. Fis. 12115790011</text>
+  </g>
+  
+  <!-- Hand-drawn Signature Superimposed Layer -->
+  <!-- Mimicking the exact elegant loops and crossing strokes of the uploaded image -->
+  <g id="signature-lines" fill="none" stroke="#000000" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Horizontal strike-through line crossing left to right slightly tilted -->
+    <path d="M 15,53 C 180,53 360,54 455,53" stroke-width="2.8" />
+    
+    <!-- Tall vertical-ish loops over the left-center of the stamp -->
+    <!-- First lower left loop (overlapping CICLI) -->
+    <path d="M 170,165 C 158,110 162,75 174,80 C 186,85 192,125 198,145" stroke-width="3" />
+    
+    <!-- Tall main loop going very high above the stamp -->
+    <path d="M 198,145 C 180,85 188,10 205,12 C 218,14 212,110 188,185" stroke-width="3.2" stroke-opacity="0.95" />
+    
+    <!-- Secondary loop intersecting the main loops -->
+    <path d="M 188,185 C 172,120 220,15 240,20 C 255,24 235,130 215,220" stroke-width="3.2" />
+    
+    <!-- Long tail stroke going down-right to the bottom right -->
+    <path d="M 215,220 C 220,240 225,250 228,248 C 235,242 270,140 280,100" stroke-width="2" opacity="0.8" />
+    
+    <!-- Final diagonal slitted line crossing down from the tall loops -->
+    <path d="M 215,70 L 315,256" stroke-width="3.8" />
+  </g>
+</svg>
