@@ -1,23 +1,24 @@
 #!/usr/bin/env node
 /**
- * Migrazione dal vecchio progetto Firebase (AI Studio) al nuovo.
+ * Migrazione dal vecchio progetto Firebase (app 3.0) al nuovo (app 4.0).
  *
- * Copia:  pratiche, storico, inventario, fornitori, montaggi, preventivi, foto e documenti, utenti.
- * Non copia: i token delle notifiche (vanno riattivate sul nuovo progetto, dispositivo per dispositivo).
+ * Copia:  pratiche, storico, inventario, fornitori, montaggi, preventivi, foto e documenti, utenti
+ *         (con la loro password, se indichi i parametri hash), e imposta i ruoli.
+ * Non copia: i token delle notifiche (si riattivano dall'app nuova, dispositivo per dispositivo).
  *
- * Prerequisiti (una volta sola, dal tuo computer):
- *   gcloud auth application-default login      ← account con accesso a ENTRAMBI i progetti
- *   firebase auth:export utenti.json --format=json --project VECCHIO_PROGETTO
+ * Servono due file chiave (Console Firebase → ⚙️ Impostazioni progetto → Account di servizio →
+ * "Genera nuova chiave privata"), uno per il VECCHIO progetto e uno per il NUOVO.
  *
  * Uso:
- *   node scripts/migrate.mjs --from magazzino-ciclii-drigani --to NUOVO_PROGETTO \
- *        --admins aleterra7@gmail.com --default-role magazzino --users utenti.json [--hash-key ... ] [--dry-run]
+ *   node scripts/migrate.mjs --from-key vecchio.json --to-key nuovo.json \
+ *        --admins aleterra7@gmail.com --default-role magazzino [--hash-key ...] [--dry-run]
  *
- * Password: con --hash-key/--salt-separator/--rounds/--mem-cost (Console vecchio progetto →
- * Authentication → Utenti → menu ⋮ → "Parametri hash della password") gli utenti mantengono la
- * loro password. Senza, vengono creati senza password e lo script stampa i link per impostarla.
+ * Password: con --hash-key (vecchio progetto → Authentication → Utenti → menu ⋮ →
+ * "Parametri hash della password": copia base64_signer_key) gli utenti tengono la password.
+ * Se il pannello mostra valori diversi, passa anche --salt-separator, --rounds, --mem-cost.
+ * Senza --hash-key lo script stampa un link per utente per impostarne una nuova.
  */
-import { initializeApp, applicationDefault } from 'firebase-admin/app';
+import { initializeApp, cert } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { getStorage } from 'firebase-admin/storage';
 import { getAuth } from 'firebase-admin/auth';
@@ -26,13 +27,12 @@ import { parseArgs } from 'node:util';
 
 const { values: args } = parseArgs({
   options: {
-    from: { type: 'string' },
-    to: { type: 'string' },
+    'from-key': { type: 'string' },
+    'to-key': { type: 'string' },
     'from-bucket': { type: 'string' },
     'to-bucket': { type: 'string' },
     admins: { type: 'string', default: '' },
     'default-role': { type: 'string', default: 'magazzino' },
-    users: { type: 'string' },
     'hash-key': { type: 'string' },
     'salt-separator': { type: 'string', default: 'Bw==' },
     rounds: { type: 'string', default: '8' },
@@ -42,10 +42,27 @@ const { values: args } = parseArgs({
   },
 });
 
-if (!args.from || !args.to) {
-  console.error('Specifica --from <vecchio progetto> e --to <nuovo progetto>. Vedi le istruzioni in cima al file.');
+const readKey = (p, label) => {
+  if (!p || !existsSync(p)) {
+    console.error(`Manca il file chiave del ${label} progetto (--${label === 'vecchio' ? 'from' : 'to'}-key). Vedi le istruzioni in cima al file.`);
+    process.exit(1);
+  }
+  const j = JSON.parse(readFileSync(p, 'utf8'));
+  if (j.type !== 'service_account' || !j.project_id) {
+    console.error(`${p} non è una chiave "account di servizio" di Firebase.`);
+    process.exit(1);
+  }
+  return j;
+};
+const fromKey = readKey(args['from-key'], 'vecchio');
+const toKey = readKey(args['to-key'], 'nuovo');
+args.from = fromKey.project_id;
+args.to = toKey.project_id;
+if (args.from === args.to) {
+  console.error('Le due chiavi sono dello stesso progetto: serve una chiave del vecchio e una del nuovo.');
   process.exit(1);
 }
+
 const DRY = args['dry-run'];
 const fromBucket = args['from-bucket'] || `${args.from}.firebasestorage.app`;
 const toBucket = args['to-bucket'] || `${args.to}.firebasestorage.app`;
@@ -53,8 +70,8 @@ const admins = new Set(args.admins.split(',').map((s) => s.trim().toLowerCase())
 const defaultRole = args['default-role'];
 if (!['admin', 'magazzino', 'banco'].includes(defaultRole)) throw new Error('--default-role deve essere admin, magazzino o banco');
 
-const src = initializeApp({ credential: applicationDefault(), projectId: args.from, storageBucket: fromBucket }, 'src');
-const dst = initializeApp({ credential: applicationDefault(), projectId: args.to, storageBucket: toBucket }, 'dst');
+const src = initializeApp({ credential: cert(fromKey), projectId: args.from, storageBucket: fromBucket }, 'src');
+const dst = initializeApp({ credential: cert(toKey), projectId: args.to, storageBucket: toBucket }, 'dst');
 const srcDb = getFirestore(src);
 const dstDb = getFirestore(dst);
 const log = (...a) => console.log(DRY ? '[prova]' : '', ...a);
@@ -95,18 +112,16 @@ const copyCollection = async (name, transform = (d) => d) => {
 // ---------------------------------------------------------------------------
 const migrateUsers = async () => {
   const profiles = new Map((await srcDb.collection('profiles').get()).docs.map((d) => [d.id, d.data()]));
-  let exported = [];
-  if (args.users) {
-    if (!existsSync(args.users)) throw new Error(`File utenti non trovato: ${args.users}`);
-    exported = JSON.parse(readFileSync(args.users, 'utf8')).users || [];
-  } else {
-    // Senza export: leggiamo gli utenti con l'SDK (niente password)
-    let page;
-    do {
-      page = await getAuth(src).listUsers(1000, page?.pageToken);
-      exported.push(...page.users.map((u) => ({ localId: u.uid, email: u.email, displayName: u.displayName, emailVerified: u.emailVerified })));
-    } while (page.pageToken);
-  }
+  // L'SDK restituisce anche l'hash della password: così gli utenti la mantengono
+  const exported = [];
+  let page;
+  do {
+    page = await getAuth(src).listUsers(1000, page?.pageToken);
+    exported.push(...page.users.map((u) => ({
+      localId: u.uid, email: u.email, displayName: u.displayName, emailVerified: u.emailVerified,
+      passwordHash: u.passwordHash, salt: u.passwordSalt,
+    })));
+  } while (page.pageToken);
 
   const withHash = !!args['hash-key'] && exported.some((u) => u.passwordHash);
   const records = exported.filter((u) => u.email).map((u) => ({
@@ -164,7 +179,16 @@ const migrateFiles = async () => {
   const [files] = await from.getFiles();
   let n = 0;
   for (const f of files) {
-    if (!DRY) await f.copy(to.file(f.name)); // copia anche i metadati (firebaseStorageDownloadTokens)
+    if (!DRY) {
+      // Scarico e ricarico: ogni chiave vede solo il suo progetto. Il token di download
+      // (firebaseStorageDownloadTokens) resta uguale, così i link salvati continuano a funzionare.
+      const [buf] = await f.download();
+      const [meta] = await f.getMetadata();
+      await to.file(f.name).save(buf, {
+        resumable: false,
+        metadata: { contentType: meta.contentType, cacheControl: meta.cacheControl, metadata: meta.metadata || {} },
+      });
+    }
     n++;
     if (n % 50 === 0) log(`  …${n}/${files.length} file`);
   }

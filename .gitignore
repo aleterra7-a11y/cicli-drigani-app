@@ -9,3 +9,6 @@ functions/node_modules
 firebase-debug.log*
 utenti.json
 !functions/.env
+.installazione
+*-firebase-adminsdk-*.json
+.firebaserc

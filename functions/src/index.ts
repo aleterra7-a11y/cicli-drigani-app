@@ -56,8 +56,9 @@ const localSummary = (p: number, i: number, a: number) => {
 export const ai = onCall({ secrets: [GEMINI_API_KEY], timeoutSeconds: 60, memory: '512MiB' }, async (req) => {
   requireActive(req);
   const data = req.data || {};
-  const key = GEMINI_API_KEY.value();
-  const client = key ? new GoogleGenAI({ apiKey: key }) : null;
+  // "nessuna" = installazione senza chiave Gemini: le funzioni AI usano le risposte di riserva
+  const key = (GEMINI_API_KEY.value() || '').trim();
+  const client = key && key.toLowerCase() !== 'nessuna' ? new GoogleGenAI({ apiKey: key }) : null;
   const model = GEMINI_MODEL.value();
 
   switch (data.task) {

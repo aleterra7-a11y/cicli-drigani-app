@@ -27,55 +27,28 @@ Si pubblica con un comando, senza Google AI Studio.
 | Montaggi | ✓ | ✓ | ✓ |
 | Utenti, manutenzione | ✓ | – | – |
 
-## Prima installazione
+## Installazione (una volta sola)
 
-Servono Node 22 e un account Google.
-
-1. **Crea il progetto Firebase** su console.firebase.google.com → *Aggiungi progetto*. Poi:
-   - *Utilizzo e fatturazione* → piano **Blaze** (serve per le notifiche; per un negozio il costo è praticamente zero)
-   - *Authentication* → Inizia → abilita **Email/Password**
-   - *Firestore Database* → Crea → regione **europe-west** (es. `eur3` o `europe-west8` Milano)
-   - *Storage* → Inizia (stessa regione)
-   - *Impostazioni progetto* → *Le tue app* → aggiungi **App web** → copia la configurazione
-   - *Impostazioni progetto* → *Cloud Messaging* → *Certificati push web* → **Genera coppia di chiavi**
-2. **Configura**:
-   ```bash
-   cp .env.example .env              # incolla i valori del punto 1
-   cp .firebaserc.example .firebaserc  # scrivi l'ID del nuovo progetto
-   npm install
-   npm --prefix functions install
-   npm install -g firebase-tools
-   firebase login
-   firebase functions:secrets:set GEMINI_API_KEY   # chiave da aistudio.google.com/apikey
-   ```
-3. **Pubblica tutto**:
-   ```bash
-   npm run deploy
-   ```
-   Al primo deploy ti chiede `ADMIN_EMAILS`: scrivi la tua email (es. `aleterra7@gmail.com`).
-4. **Primo accesso**: se migri i dati (sotto) gli utenti sono già pronti. Altrimenti crea il tuo account
-   da *Authentication → Aggiungi utente*, accedi all'app e tocca **"Primo avvio? Attiva come amministratore"**.
-   Gli altri operatori li crei da *Altro → Utenti e ruoli*.
-
-## Migrazione dalla 3.0
+Dal Terminale del Mac, nella cartella del progetto:
 
 ```bash
-gcloud auth application-default login     # account con accesso a entrambi i progetti
-firebase auth:export utenti.json --format=json --project magazzino-ciclii-drigani
-
-# prova (non scrive nulla)
-node scripts/migrate.mjs --from magazzino-ciclii-drigani --to NUOVO-PROGETTO \
-  --admins aleterra7@gmail.com --default-role magazzino --users utenti.json --dry-run
-
-# migrazione vera
-node scripts/migrate.mjs --from magazzino-ciclii-drigani --to NUOVO-PROGETTO \
-  --admins aleterra7@gmail.com --default-role magazzino --users utenti.json
+bash installa.sh
 ```
 
-- Copia pratiche, storico, inventario, fornitori, montaggi, preventivi, foto, documenti e utenti, con la numerazione che riparte dall'ultimo numero.
-- **Password**: per mantenerle aggiungi `--hash-key <chiave>` (vecchio progetto → Authentication → Utenti → menu ⋮ → *Parametri hash della password*). Senza, lo script stampa un link per utente con cui impostarne una nuova.
-- Dopo la migrazione ognuno riattiva le notifiche sul proprio telefono dalla nuova app.
-- La vecchia app resta com'è finché non la spegni: puoi provare la nuova in parallelo.
+Lo script fa tutto da solo e si ferma solo dove serve te:
+1. installa i componenti e ti fa accedere con il tuo account Google;
+2. crea il progetto Firebase e l'app web, scrive la configurazione (`.env`);
+3. ti dà i link della Console per piano Blaze, accesso email/password, database, spazio file e chiave notifiche;
+4. ti chiede la chiave Gemini (o "nessuna") e gli amministratori;
+5. pubblica sito, database e regole;
+6. copia i dati dalla vecchia app (servono i due file chiave "account di servizio"; con il
+   `base64_signer_key` del vecchio progetto gli utenti mantengono la password);
+7. pubblica notifiche e funzioni AI.
+
+Se si interrompe, rilancialo: riparte dal punto in cui si era fermato.
+La cartella `.installazione/` tiene traccia dei passaggi fatti.
+
+Aggiornamenti successivi: `npm run deploy`.
 
 ## Notifiche su iPhone
 
