@@ -50,7 +50,7 @@ const assemblies = [
 ];
 
 const auth: any = {
-  user: { uid: 'u1', email: 'aleterra7@gmail.com', getIdToken: async () => '' }, profile: { uid: 'u1', email: 'aleterra7@gmail.com', displayName: 'Alessio', role, active: true },
+  user: { uid: 'u1', email: 'aleterra7@gmail.com', getIdToken: async () => '' }, profile: { uid: 'u1', email: 'aleterra7@gmail.com', displayName: 'Alessio', role, active: true, recentSearches: ['12533', 'Calogero', 'BRT 0123'] },
   role, loading: false, pending: false, displayName: 'Alessio', can: (p: any) => can(role, p), logout: async () => {},
 };
 const data: any = { goods, logs, inventory, suppliers: ['Continental', 'Shimano', 'SRAM'], assemblies, quotes, customers, loading: false, unreadCount: 2, resetUnread: () => {} };

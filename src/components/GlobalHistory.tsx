@@ -2,7 +2,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { HistoryLog, ActionType, GoodsType } from '../lib/types';
 import { UploadIcon, DownloadIcon, ArrowLeftIcon, ArrowRightIcon, ArrowRightIcon as ChevronRightIcon } from './Icons';
-import { getActionVisuals, getActionText } from '../utils/actions';
+import { getActionVisuals, getActionText, humanizeDetails } from '../utils/actions';
 
 const ITEMS_PER_PAGE = 25;
 
@@ -43,7 +43,7 @@ const LogItem: React.FC<{ log: HistoryLog, onClick: (log: HistoryLog) => void }>
                         {logDate.toLocaleString('it-IT', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' })}
                     </p>
                 </div>
-                <p className="text-sm text-slate-700 mt-1 line-clamp-2">{log.details}</p>
+                <p className="text-sm text-slate-700 mt-1 line-clamp-2">{humanizeDetails(log.details)}</p>
                 <div className="flex items-center justify-between mt-2.5">
                     <div className="flex items-center gap-2">
                         {itemTypeIcon}

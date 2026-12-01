@@ -1,8 +1,9 @@
 
 import React, { useState, useRef, useEffect } from 'react';
 import { GoodsType, GoodsItem, GoodsStatus, Photo } from '../lib/types';
-import { CameraIcon, UploadFileIcon, CloseIcon, DocumentTextIcon, FilePdfIcon, FileWordIcon, CheckCircleIcon, ExclamationTriangleIcon } from './Icons';
+import { CameraIcon, UploadFileIcon, CloseIcon, DocumentTextIcon, FilePdfIcon, FileWordIcon, CheckCircleIcon, ExclamationTriangleIcon, BarcodeIcon } from './Icons';
 import CameraCapture from './CameraCapture';
+import BarcodeScannerModal from './BarcodeScannerModal';
 import { fileToDataUrl, createThumbnail, dataURLtoFile } from '../utils/file';
 import { useToast } from '../contexts/ToastContext';
 import { detectCarrier, CARRIERS, generateCarrierUrl } from '../utils/tracking';
@@ -144,7 +145,23 @@ const GoodsForm: React.FC<GoodsFormProps> = ({ type, onSave, onCancel, isSaving,
   const [hasUserToggledCustoms, setHasUserToggledCustoms] = useState(false);
   const [error, setError] = useState('');
   const [isCameraOpen, setIsCameraOpen] = useState(false);
+  const [isBarcodeScannerOpen, setIsBarcodeScannerOpen] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
+
+  const handleBarcodeScanned = (code: string) => {
+    setNotes(prev => {
+      const barcodeLine = `Codice a barre: ${code}`;
+      if (!prev) return barcodeLine;
+      if (prev.includes(code)) return prev;
+      return `${prev}\n${barcodeLine}`;
+    });
+
+    if (!isIncoming && !trackingInfo) {
+      setTrackingInfo(code);
+    }
+
+    showToast(`Codice letto: ${code}`, "success");
+  };
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [documentToPreview, setDocumentToPreview] = useState<{name: string, url: string, type: string} | null>(null);
   const [duplicateWarning, setDuplicateWarning] = useState<{
@@ -420,8 +437,17 @@ const GoodsForm: React.FC<GoodsFormProps> = ({ type, onSave, onCancel, isSaving,
         <CameraCapture 
           onConfirm={handlePhotosConfirmed}
           onClose={() => setIsCameraOpen(false)}
+          onBarcodeDetected={handleBarcodeScanned}
         />
       )}
+
+      <BarcodeScannerModal
+        isOpen={isBarcodeScannerOpen}
+        onClose={() => setIsBarcodeScannerOpen(false)}
+        onScan={handleBarcodeScanned}
+        title={isIncoming ? "Scansiona Codice a Barre in Entrata" : "Scansiona Codice a Barre"}
+        subtitle="Inquadra il codice a barre o QR code dell'articolo/collo"
+      />
 
       {documentToPreview && (
           <DocumentPreviewModal 
@@ -742,13 +768,23 @@ const GoodsForm: React.FC<GoodsFormProps> = ({ type, onSave, onCancel, isSaving,
           <label className="block text-sm font-medium text-slate-700">
             Foto
           </label>
-          <div className="mt-2 flex gap-4">
+          <div className="mt-2 flex flex-wrap gap-3">
              <input type="file" accept="image/*" ref={fileInputRef} onChange={handleFileChange} className="hidden" multiple />
             <button onClick={triggerFileUpload} disabled={anyLoading} className="inline-flex items-center gap-2 px-4 py-2 border border-slate-300 rounded-lg shadow-sm text-sm font-medium text-slate-700 bg-white hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-slate-400 disabled:opacity-50">
               <UploadFileIcon /> Carica
             </button>
              <button onClick={() => setIsCameraOpen(true)} disabled={anyLoading} className="inline-flex items-center gap-2 px-4 py-2 border border-slate-300 rounded-lg shadow-sm text-sm font-medium text-slate-700 bg-white hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-slate-400 disabled:opacity-50">
               <CameraIcon /> Scatta
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsBarcodeScannerOpen(true)}
+              disabled={anyLoading}
+              className="inline-flex items-center gap-2 px-4 py-2 border border-slate-300 rounded-lg shadow-sm text-sm font-medium text-slate-700 bg-white hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-slate-400 disabled:opacity-50 cursor-pointer"
+              title="Scansiona codice a barre o QR code"
+            >
+              <BarcodeIcon className="w-5 h-5 text-slate-700" />
+              <span>Barcode</span>
             </button>
           </div>
           {photos.length > 0 && (
@@ -902,9 +938,20 @@ const GoodsForm: React.FC<GoodsFormProps> = ({ type, onSave, onCancel, isSaving,
         )}
 
         <div>
-          <label htmlFor="notes" className="block text-sm font-medium text-slate-700">
-            Note Aggiuntive
-          </label>
+          <div className="flex items-center justify-between mb-1.5">
+            <label htmlFor="notes" className="block text-sm font-medium text-slate-700">
+              Note Aggiuntive
+            </label>
+            <button
+              type="button"
+              onClick={() => setIsBarcodeScannerOpen(true)}
+              className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 border border-slate-200 px-2.5 py-1 rounded-lg transition-colors cursor-pointer"
+              title="Scansiona codice a barre del collo o articolo"
+            >
+              <BarcodeIcon className="w-3.5 h-3.5 text-slate-600" />
+              <span>Scansiona Barcode</span>
+            </button>
+          </div>
           <textarea
             id="notes"
             rows={12}

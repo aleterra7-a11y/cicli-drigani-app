@@ -1,20 +1,87 @@
-
-
-import React, { useState, useRef, useEffect } from 'react';
-import { CloseIcon } from './Icons';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
+import { BrowserMultiFormatReader } from '@zxing/library';
+import { CloseIcon, BarcodeIcon, CameraIcon } from './Icons';
 
 interface CameraCaptureProps {
   onConfirm: (photos: string[]) => void;
   onClose: () => void;
   title?: string;
+  onBarcodeDetected?: (code: string) => void;
 }
 
-const CameraCapture: React.FC<CameraCaptureProps> = ({ onConfirm, onClose, title = "Scatta Foto" }) => {
+const CameraCapture: React.FC<CameraCaptureProps> = ({ 
+  onConfirm, 
+  onClose, 
+  title = "Scatta Foto", 
+  onBarcodeDetected 
+}) => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const codeReaderRef = useRef<BrowserMultiFormatReader | null>(null);
+
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [capturedPhotos, setCapturedPhotos] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [mode, setMode] = useState<'photo' | 'barcode'>('photo');
+  const [scannedCode, setScannedCode] = useState<string | null>(null);
+  const [isTorchOn, setIsTorchOn] = useState(false);
+  const [hasTorch, setHasTorch] = useState(false);
+
+  // Audio feedback with Web Audio API
+  const playScanBeep = useCallback(() => {
+    try {
+      const AudioContextClass = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (!AudioContextClass) return;
+      const ctx = new AudioContextClass();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(880, ctx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(1320, ctx.currentTime + 0.12);
+      gain.gain.setValueAtTime(0.2, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.12);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.14);
+    } catch {
+      // Audio playback can fail silently
+    }
+  }, []);
+
+  // Check torch capability
+  const checkTorch = useCallback((activeStream: MediaStream) => {
+    try {
+      const track = activeStream.getVideoTracks()[0];
+      if (track) {
+        const capabilities = (track.getCapabilities ? track.getCapabilities() : {}) as { torch?: boolean };
+        if (capabilities.torch) {
+          setHasTorch(true);
+          return;
+        }
+      }
+    } catch {
+      // Ignore
+    }
+    setHasTorch(false);
+  }, []);
+
+  // Flashlight toggle
+  const toggleTorch = async () => {
+    if (!stream || !hasTorch) return;
+    try {
+      const track = stream.getVideoTracks()[0];
+      if (track) {
+        const nextState = !isTorchOn;
+        await track.applyConstraints({
+          advanced: [{ torch: nextState }] as unknown as MediaTrackConstraintSet[],
+        });
+        setIsTorchOn(nextState);
+      }
+    } catch (e) {
+      console.warn("Torch toggle error:", e);
+    }
+  };
 
   useEffect(() => {
     let isCancelled = false;
@@ -27,17 +94,16 @@ const CameraCapture: React.FC<CameraCaptureProps> = ({ onConfirm, onClose, title
         return;
       }
 
-      // Define preferred camera constraints based on device type
       const videoConstraints: MediaTrackConstraints[] = isMobile
         ? [
-            { facingMode: { exact: 'environment' } }, // 1. Try rear camera
-            { facingMode: 'user' },                   // 2. Fallback to front camera
+            { facingMode: { exact: 'environment' }, width: { ideal: 1920, min: 1280 } },
+            { facingMode: 'environment' },
+            { facingMode: 'user' },
           ]
         : [
-            { facingMode: 'user' },                   // 1. Try front camera on desktop
+            { facingMode: 'user' },
           ];
 
-      // Attempt to get stream with preferred constraints
       for (const constraint of videoConstraints) {
         try {
           const newStream = await navigator.mediaDevices.getUserMedia({ video: constraint, audio: false });
@@ -46,18 +112,17 @@ const CameraCapture: React.FC<CameraCaptureProps> = ({ onConfirm, onClose, title
             setStream(newStream);
             if (videoRef.current) videoRef.current.srcObject = newStream;
             setError(null);
-            return; // Success, exit the loop
+            checkTorch(newStream);
+            return;
           } else {
-            // Cleanup if component unmounted during async operation
             newStream.getTracks().forEach(track => track.stop());
           }
-        } catch (err) {
-          console.warn(`Fallimento con constraint ${JSON.stringify(constraint)}:`, err);
-          // If it fails, the loop will try the next constraint
+        } catch {
+          // Try next constraint
         }
       }
 
-      // Generic fallback if specific facingModes fail
+      // Generic fallback
       try {
         const fallbackStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
         if (!isCancelled) {
@@ -65,8 +130,9 @@ const CameraCapture: React.FC<CameraCaptureProps> = ({ onConfirm, onClose, title
           setStream(fallbackStream);
           if (videoRef.current) videoRef.current.srcObject = fallbackStream;
           setError(null);
+          checkTorch(fallbackStream);
         } else {
-            fallbackStream.getTracks().forEach(track => track.stop());
+          fallbackStream.getTracks().forEach(track => track.stop());
         }
       } catch (err) {
         console.error('Errore finale di accesso alla fotocamera:', err);
@@ -82,14 +148,81 @@ const CameraCapture: React.FC<CameraCaptureProps> = ({ onConfirm, onClose, title
 
     getCameraStream();
 
-    // Cleanup function to release the camera
     return () => {
       isCancelled = true;
       if (currentStream) {
         currentStream.getTracks().forEach(track => track.stop());
       }
+      if (codeReaderRef.current) {
+        try {
+          codeReaderRef.current.reset();
+        } catch {
+          // Ignore
+        }
+      }
     };
-  }, []); // Run only on component mount
+  }, [checkTorch]);
+
+  // Barcode detection loop when in 'barcode' mode
+  useEffect(() => {
+    if (mode !== 'barcode' || !videoRef.current || !stream) return;
+
+    let isScanning = true;
+    const reader = new BrowserMultiFormatReader();
+    codeReaderRef.current = reader;
+
+    const interval = setInterval(async () => {
+      if (!isScanning || !videoRef.current || videoRef.current.readyState < 2) return;
+
+      try {
+        const video = videoRef.current;
+        const canvas = canvasRef.current;
+        if (!canvas) return;
+
+        canvas.width = video.videoWidth || 640;
+        canvas.height = video.videoHeight || 480;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+
+        const result = await reader.decodeFromImageUrl(dataUrl);
+        if (result && result.getText()) {
+          const code = result.getText().trim();
+          isScanning = false;
+          playScanBeep();
+
+          if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+            try {
+              navigator.vibrate([60, 40, 80]);
+            } catch {
+              // Ignore
+            }
+          }
+
+          setScannedCode(code);
+          if (onBarcodeDetected) {
+            onBarcodeDetected(code);
+          }
+        }
+      } catch {
+        // Frame did not contain a barcode, ignore
+      }
+    }, 250);
+
+    return () => {
+      isScanning = false;
+      clearInterval(interval);
+      if (codeReaderRef.current) {
+        try {
+          codeReaderRef.current.reset();
+        } catch {
+          // Ignore
+        }
+      }
+    };
+  }, [mode, onBarcodeDetected, playScanBeep, stream]);
 
   const handleCapture = () => {
     if (!videoRef.current || !canvasRef.current || videoRef.current.paused || videoRef.current.ended) return;
@@ -100,13 +233,11 @@ const CameraCapture: React.FC<CameraCaptureProps> = ({ onConfirm, onClose, title
     if (!context) return;
     
     const { videoWidth, videoHeight } = video;
-
     canvas.width = videoWidth;
     canvas.height = videoHeight;
-    
     context.drawImage(video, 0, 0, videoWidth, videoHeight);
     
-    const photoDataUrl = canvas.toDataURL('image/jpeg', 1.0);
+    const photoDataUrl = canvas.toDataURL('image/jpeg', 0.95);
     setCapturedPhotos(prevPhotos => [...prevPhotos, photoDataUrl]);
   };
   
@@ -118,92 +249,196 @@ const CameraCapture: React.FC<CameraCaptureProps> = ({ onConfirm, onClose, title
     if (capturedPhotos.length > 0) {
       onConfirm(capturedPhotos);
     } else {
-        onClose();
+      onClose();
     }
   };
 
-  if (error && !stream) { // Only show the blocking error screen if we failed to get ANY stream
+  if (error && !stream) {
     return (
-      <div className="fixed inset-0 bg-black/75 z-50 flex justify-center items-center p-4">
-        <div className="bg-white rounded-lg p-8 text-center shadow-xl max-w-sm">
-            <p className="text-gray-800 mb-4">{error}</p>
-            <button onClick={onClose} className="px-4 py-2 bg-gray-700 text-white rounded-md hover:bg-gray-800">
-              Chiudi
-            </button>
+      <div className="fixed inset-0 bg-black/80 z-50 flex justify-center items-center p-4">
+        <div className="bg-white rounded-2xl p-6 text-center shadow-2xl max-w-sm">
+          <p className="text-slate-800 text-sm mb-4 font-medium">{error}</p>
+          <button onClick={onClose} className="px-4 py-2 bg-slate-900 text-white rounded-xl text-xs font-bold hover:bg-black">
+            Chiudi
+          </button>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="fixed inset-0 bg-black/90 z-50 flex justify-center items-center p-4" role="dialog" aria-modal="true" aria-labelledby="camera-title">
-        <div className="bg-gray-900 rounded-lg shadow-xl w-full max-w-2xl flex flex-col max-h-[90vh] overflow-hidden">
-            
-            {/* Header */}
-            <div className="flex justify-between items-center p-4 border-b border-gray-700 flex-shrink-0">
-                <h2 id="camera-title" className="text-xl font-semibold text-white">{title}</h2>
-                <button onClick={onClose} className="text-gray-400 hover:text-white" aria-label="Chiudi fotocamera">
-                    <CloseIcon className="w-6 h-6" />
-                </button>
-            </div>
-            
-            {/* Camera View */}
-            <div className="relative w-full aspect-video bg-black overflow-hidden flex-shrink-0 flex justify-center items-center">
-                <video
-                    ref={videoRef}
-                    autoPlay
-                    playsInline
-                    muted // Mute is important for autoplay policies
-                    className="w-full h-full object-cover"
-                    aria-label="Anteprima fotocamera"
-                />
-                {!stream && !error && <div className="text-white">Avvio fotocamera...</div>}
-                {error && <div className="text-red-400 p-4 text-center">{error}</div>}
-                <canvas ref={canvasRef} className="hidden" aria-hidden="true" />
+    <div className="fixed inset-0 bg-black/90 backdrop-blur-sm z-50 flex justify-center items-center p-3 sm:p-4 animate-fade-in" role="dialog" aria-modal="true" aria-labelledby="camera-title">
+      <div className="bg-slate-900 rounded-2xl shadow-2xl w-full max-w-2xl flex flex-col max-h-[92vh] overflow-hidden border border-slate-800">
+        
+        {/* Header */}
+        <div className="flex justify-between items-center p-4 border-b border-slate-800 flex-shrink-0 bg-slate-950/70">
+          <div className="flex items-center gap-2">
+            <h2 id="camera-title" className="text-base sm:text-lg font-bold text-white tracking-tight">{title}</h2>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {/* Mode Switcher */}
+            <div className="flex bg-slate-800 p-0.5 rounded-xl border border-slate-700">
+              <button
+                type="button"
+                onClick={() => setMode('photo')}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                  mode === 'photo' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                <CameraIcon className="w-3.5 h-3.5" />
+                <span>Foto</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('barcode');
+                  setScannedCode(null);
+                }}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                  mode === 'barcode' ? 'bg-emerald-500 text-slate-950 shadow-sm' : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                <BarcodeIcon className="w-3.5 h-3.5" />
+                <span>Barcode</span>
+              </button>
             </div>
 
-            {/* Controls */}
-            <div className="p-4 flex flex-col gap-4 bg-gray-800 overflow-y-auto">
-                <div className="h-24 flex items-center">
-                    {capturedPhotos.length > 0 ? (
-                    <div className="w-full overflow-x-auto whitespace-nowrap">
-                        {capturedPhotos.map((photo, index) => (
-                        <div key={index} className="relative inline-block mr-2 w-20 h-20 align-middle group">
-                            <img src={photo} alt={`miniatura foto ${index + 1}`} className="w-full h-full object-cover rounded-md" />
-                            <button onClick={() => removePhoto(index)} className="absolute -top-1.5 -right-1.5 bg-red-600 text-white rounded-full p-1 opacity-0 group-hover:opacity-100 transition-opacity" aria-label={`Rimuovi foto ${index + 1}`}>
-                                <CloseIcon className="w-3 h-3" />
-                            </button>
-                        </div>
-                        ))}
-                    </div>
-                    ) : (
-                    <div className="w-full text-center">
-                        <p className="text-gray-400 text-sm">Le foto scattate appariranno qui.</p>
-                    </div>
-                    )}
-                </div>
-                
-                <div className="flex w-full items-center justify-center mt-2">
-                    <div className="flex-1"></div> {/* Spacer */}
-                    <button
-                        onClick={handleCapture}
-                        disabled={!stream}
-                        className="w-16 h-16 bg-white rounded-full border-4 border-gray-400 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-gray-800 focus:ring-white disabled:bg-gray-500 disabled:cursor-not-allowed"
-                        aria-label="Scatta foto"
-                    />
-                    <div className="flex-1 flex justify-end">
-                        {capturedPhotos.length > 0 && (
-                            <button
-                                onClick={handleConfirm}
-                                className="px-6 py-3 bg-blue-600 text-white rounded-lg font-semibold hover:bg-blue-700 transition-colors"
-                                >
-                                Conferma ({capturedPhotos.length})
-                            </button>
-                        )}
-                    </div>
-                </div>
-            </div>
+            {hasTorch && (
+              <button
+                type="button"
+                onClick={toggleTorch}
+                className={`p-2 rounded-xl text-xs font-bold transition-all ${
+                  isTorchOn ? 'bg-amber-400 text-slate-950' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                }`}
+                title={isTorchOn ? "Spegni flash" : "Accendi flash"}
+              >
+                ⚡
+              </button>
+            )}
+
+            <button onClick={onClose} className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition-colors" aria-label="Chiudi fotocamera">
+              <CloseIcon className="w-6 h-6" />
+            </button>
+          </div>
         </div>
+        
+        {/* Camera Viewport */}
+        <div className="relative w-full aspect-video bg-black overflow-hidden flex-shrink-0 flex justify-center items-center">
+          <video
+            ref={videoRef}
+            autoPlay
+            playsInline
+            muted
+            className="w-full h-full object-cover"
+            aria-label="Anteprima fotocamera"
+          />
+
+          {/* Barcode Targeting Reticle in barcode mode */}
+          {mode === 'barcode' && (
+            <div className="absolute inset-0 pointer-events-none flex items-center justify-center">
+              <div className="relative w-64 sm:w-72 h-36 sm:h-44 border-2 border-emerald-400 rounded-2xl shadow-[0_0_0_9999px_rgba(0,0,0,0.5)] flex items-center justify-center overflow-hidden">
+                <div className="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-transparent via-red-500 to-transparent shadow-[0_0_8px_#ef4444] animate-pulse" />
+                <div className="absolute bottom-2 text-center w-full">
+                  <span className="text-[10px] font-mono font-bold bg-slate-950/80 text-emerald-400 px-2 py-0.5 rounded border border-emerald-400/40">
+                    Motore @zxing/library
+                  </span>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Detected barcode banner */}
+          {scannedCode && (
+            <div className="absolute top-4 left-4 right-4 bg-emerald-600 text-white p-3 rounded-xl shadow-lg flex items-center justify-between animate-slide-in-up z-20">
+              <div className="flex items-center gap-2">
+                <BarcodeIcon className="w-5 h-5 flex-shrink-0" />
+                <div className="min-w-0">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-100">Codice Rilevato</p>
+                  <p className="text-sm font-mono font-black truncate">{scannedCode}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setScannedCode(null)}
+                className="px-2.5 py-1 bg-white text-emerald-900 rounded-lg text-xs font-bold hover:bg-emerald-50 transition-colors"
+              >
+                Nuova scansione
+              </button>
+            </div>
+          )}
+
+          {!stream && !error && <div className="text-slate-400 text-xs">Avvio fotocamera...</div>}
+          {error && <div className="text-rose-400 p-4 text-center text-xs">{error}</div>}
+          <canvas ref={canvasRef} className="hidden" aria-hidden="true" />
+        </div>
+
+        {/* Controls */}
+        <div className="p-4 flex flex-col gap-3 bg-slate-950 overflow-y-auto border-t border-slate-800">
+          {mode === 'photo' ? (
+            <>
+              <div className="h-20 flex items-center">
+                {capturedPhotos.length > 0 ? (
+                  <div className="w-full overflow-x-auto whitespace-nowrap flex gap-2">
+                    {capturedPhotos.map((photo, index) => (
+                      <div key={index} className="relative inline-block w-20 h-20 flex-shrink-0 group rounded-xl overflow-hidden border border-slate-700">
+                        <img src={photo} alt={`miniatura foto ${index + 1}`} className="w-full h-full object-cover" />
+                        <button 
+                          onClick={() => removePhoto(index)} 
+                          className="absolute top-1 right-1 bg-black/70 text-white rounded-full p-1 hover:bg-rose-600 transition-colors" 
+                          aria-label={`Rimuovi foto ${index + 1}`}
+                        >
+                          <CloseIcon className="w-3 h-3" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="w-full text-center">
+                    <p className="text-slate-500 text-xs font-medium">Le foto scattate appariranno qui.</p>
+                  </div>
+                )}
+              </div>
+              
+              <div className="flex w-full items-center justify-between pt-1">
+                <div className="w-24"></div>
+                <button
+                  type="button"
+                  onClick={handleCapture}
+                  disabled={!stream}
+                  className="w-16 h-16 bg-white rounded-full border-4 border-slate-400 focus:outline-none focus:ring-4 focus:ring-white/40 active:scale-95 transition-all disabled:bg-slate-600 disabled:cursor-not-allowed cursor-pointer shadow-lg"
+                  aria-label="Scatta foto"
+                />
+                <div className="w-24 flex justify-end">
+                  {capturedPhotos.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleConfirm}
+                      className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-all shadow-md active:scale-95 cursor-pointer whitespace-nowrap"
+                    >
+                      Conferma ({capturedPhotos.length})
+                    </button>
+                  )}
+                </div>
+              </div>
+            </>
+          ) : (
+            <div className="p-3 bg-slate-900 border border-slate-800 rounded-xl flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <div className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping" />
+                <span className="text-xs text-slate-300 font-semibold">Lettore codici attivo: inquadra l'etichetta</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMode('photo')}
+                className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold rounded-lg transition-colors cursor-pointer"
+              >
+                Torna a Foto
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
     </div>
   );
 };

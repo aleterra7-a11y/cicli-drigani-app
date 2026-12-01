@@ -8,7 +8,7 @@ import { useToast } from '../contexts/ToastContext';
 import Skeleton from './Skeleton';
 import PullToRefresh from './PullToRefresh';
 import DocumentPreviewModal from './DocumentPreviewModal';
-import { getActionVisuals } from '../utils/actions';
+import { getActionVisuals, humanizeDetails } from '../utils/actions';
 import { detectCarrier } from '../utils/tracking';
 
 const ITEMS_PER_PAGE = 25;
@@ -546,7 +546,7 @@ const HistoryItem: React.FC<HistoryItemProps> = ({ item, onUpdateStatus, onPromo
                                                     </p>
                                                 </div>
                                                 <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">
-                                                    {log.details}
+                                                    {humanizeDetails(log.details)}
                                                 </p>
                                             </div>
                                         </div>

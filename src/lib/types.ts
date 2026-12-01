@@ -252,6 +252,15 @@ export interface UserProfile {
   role: UserRole;
   active: boolean;
   notifyMuted?: NotifyCategory[]; // Categorie di cui NON ricevere notifiche push
+  recentSearches?: string[];      // Ultime ricerche (sincronizzate tra i dispositivi)
   createdAt?: string;
   updatedAt?: string;
+}
+
+export interface OnlineUser {
+  uid: string;
+  email: string;
+  displayName: string;
+  lastSeen: number;
+  online: boolean;
 }

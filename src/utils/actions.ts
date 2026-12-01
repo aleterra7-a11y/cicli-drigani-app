@@ -103,3 +103,15 @@ export const getActionVisuals = (action: ActionType) => {
             return { text: 'Azione', icon: React.createElement(BoxIcon, { className: "w-5 h-5" }), color: 'bg-slate-50' };
     }
 };
+
+export const STATUS_LABELS: Record<string, string> = {
+  PENDING_LOAD: 'In attesa di carico',
+  WAREHOUSED: 'Caricato a magazzino',
+  IN_PREPARATION: 'In preparazione',
+  PENDING_PICKUP: 'Pronto per il ritiro',
+  PICKED_UP: 'Ritirato dal corriere',
+};
+
+export const humanizeDetails = (text = '') =>
+  text.replace(/\b(PENDING_LOAD|WAREHOUSED|IN_PREPARATION|PENDING_PICKUP|PICKED_UP)\b/g, (m) => STATUS_LABELS[m] || m);
+

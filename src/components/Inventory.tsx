@@ -7,6 +7,7 @@ import CameraCapture from './CameraCapture';
 import Modal from './Modal';
 import { analyzeProductLabel, estimateMarketPrice, aiFilterInventory } from '../utils/gemini';
 import { dataURLtoFile } from '../utils/file';
+import { humanizeDetails } from '../utils/actions';
 import PullToRefresh from './PullToRefresh';
 import Skeleton from './Skeleton';
 
@@ -1062,7 +1063,7 @@ const Inventory: React.FC<InventoryProps> = ({ items, allSuppliers, onUpdateQuan
                                         <SparklesIcon className="w-3.5 h-3.5" />
                                     </div>
                                     <div className="flex-grow">
-                                        <p className="text-sm text-slate-800 leading-snug">{log.details}</p>
+                                        <p className="text-sm text-slate-800 leading-snug">{humanizeDetails(log.details)}</p>
                                         <p className="text-[10px] text-slate-400 mt-1 uppercase font-bold tracking-wider">
                                             {new Date(log.timestamp).toLocaleString('it-IT')}
                                         </p>

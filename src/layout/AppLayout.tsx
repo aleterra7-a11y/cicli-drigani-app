@@ -7,7 +7,8 @@ import { useAuth } from '../contexts/AuthContext';
 import { useData } from '../contexts/DataContext';
 import { useToast } from '../contexts/ToastContext';
 import { useActor } from '../hooks/useActor';
-import { setMaintenance } from '../lib/ops';
+import { setMaintenance, updateMyProfile } from '../lib/ops';
+import { usePresence } from '../hooks/usePresence';
 import { GoodsType, ROLE_LABELS, type HistoryLog } from '../lib/types';
 import { BoxIcon, BellIcon, UserIcon, ArrowLeftIcon, WrenchIcon, HistoryIcon } from '../components/Icons';
 import { HomeIcon, OutIcon, InIcon, QuoteIcon, MoreIcon, UsersIcon, ContactIcon } from '../components/NavIcons';
@@ -54,6 +55,35 @@ const AppLayout: React.FC = () => {
   const [maintenance, setMaintenanceState] = useState<{ on: boolean; message?: string }>({ on: false });
   const [confirmMaintenance, setConfirmMaintenance] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const onlineUsers = usePresence(user?.uid, user?.email || '', displayName);
+  const recentSearches = profile?.recentSearches || [];
+  const saveRecentSearches = (list: string[]) => {
+    if (user) updateMyProfile(user.uid, { recentSearches: list.slice(0, 5) }).catch(() => {});
+  };
+  const runSearch = (q: string) => {
+    const term = q.trim();
+    if (!term) return;
+    saveRecentSearches([term, ...recentSearches.filter((x) => x.toLowerCase() !== term.toLowerCase())]);
+    navigate(`/cerca?q=${encodeURIComponent(term)}`);
+  };
+  const OnlineList = () => (
+    <div className="px-4 py-3 border-b border-slate-100 bg-slate-50/70">
+      <p className="text-[10px] uppercase font-black text-slate-600 tracking-wider mb-2 flex items-center gap-1.5">
+        <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" /> Online ora ({onlineUsers.length || 1})
+      </p>
+      <ul className="space-y-1 max-h-36 overflow-y-auto">
+        {onlineUsers.map((u) => (
+          <li key={u.uid} className="flex items-center gap-2 text-xs">
+            <span className="w-6 h-6 rounded-full bg-white border border-slate-200 flex items-center justify-center text-[10px] font-black text-slate-500">
+              {(u.displayName || u.email).charAt(0).toUpperCase()}
+            </span>
+            <span className="font-semibold text-slate-700 truncate">{u.displayName}</span>
+            {u.uid === user?.uid && <span className="text-[9px] font-bold text-slate-400 uppercase">tu</span>}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
   const bellRef = useRef<HTMLDivElement>(null);
 
   const { needRefresh: [needRefresh], updateServiceWorker } = useRegisterSW({
@@ -123,7 +153,13 @@ const AppLayout: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-            <SearchBar onSearch={(q) => navigate(`/cerca?q=${encodeURIComponent(q)}`)} onClear={() => navigate('/')} />
+            <SearchBar
+              onSearch={runSearch}
+              onClear={() => navigate('/')}
+              recentSearches={recentSearches}
+              onRemoveRecentSearch={(t) => saveRecentSearches(recentSearches.filter((x) => x !== t))}
+              onClearRecentSearches={() => saveRecentSearches([])}
+            />
             <NotificationManager />
             <div className="relative" ref={bellRef}>
               <button
@@ -144,8 +180,12 @@ const AppLayout: React.FC = () => {
               )}
             </div>
             <div className="relative hidden sm:block" ref={menuRef}>
-              <button onClick={() => setMenuOpen((o) => !o)} className="p-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 shadow-sm" aria-label="Menu utente">
+              <button onClick={() => setMenuOpen((o) => !o)} className="px-2.5 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 shadow-sm flex items-center gap-1.5" aria-label="Menu utente"
+                title={`${onlineUsers.length || 1} online`}>
                 <UserIcon className="w-5 h-5 text-slate-600" />
+                <span className="flex items-center gap-1 bg-emerald-50 text-emerald-800 border border-emerald-200 px-1.5 py-0.5 rounded-full text-[10px] font-black">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />{onlineUsers.length || 1}
+                </span>
               </button>
               {menuOpen && (
                 <div className="absolute top-full right-0 mt-2 w-64 bg-white border border-slate-200 py-2 rounded-xl shadow-xl z-50">
@@ -153,6 +193,7 @@ const AppLayout: React.FC = () => {
                     <p className="font-bold text-sm truncate">{displayName}</p>
                     <p className="text-[11px] text-slate-400 truncate">{user?.email} · {role ? ROLE_LABELS[role] : ''}</p>
                   </div>
+                  <OnlineList />
                   {moreLinks.map((l) => (
                     <NavLink key={l.to} to={l.to} className="block px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">{l.label}</NavLink>
                   ))}
@@ -217,6 +258,7 @@ const AppLayout: React.FC = () => {
                 <p className="text-xs text-slate-400 truncate">{profile?.email} · {role ? ROLE_LABELS[role] : ''}</p>
               </div>
             </div>
+            <div className="-mx-4 mb-3"><OnlineList /></div>
             <div className="grid grid-cols-3 gap-2">
               {moreLinks.map((l) => (
                 <NavLink key={l.to} to={l.to} className="flex flex-col items-center gap-1.5 p-3 rounded-2xl bg-slate-50 border border-slate-100 text-[11px] font-bold text-slate-700 text-center">

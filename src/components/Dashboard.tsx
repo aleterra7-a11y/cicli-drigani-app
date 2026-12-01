@@ -7,7 +7,7 @@ import {
   DocumentTextIcon, TrashIcon, ChevronDownIcon, SparklesIcon, PrinterIcon
 } from './Icons';
 import { HistoryLog, GoodsType, GoodsItem, GoodsStatus, InventoryItem } from '../lib/types';
-import { getActionVisuals, getCleanActionVerb } from '../utils/actions';
+import { getActionVisuals, getCleanActionVerb, humanizeDetails } from '../utils/actions';
 import { motion } from 'motion/react';
 import { useToast } from '../contexts/ToastContext';
 import { SwipeableItem } from './SwipeableItem';
@@ -394,23 +394,33 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate, logs, goodsItems, inv
     };
   }, [pendingLoadCount, inPreparationCount, assembliesCount]);
 
+  // Spedizioni da completare con data di evasione prevista impostata
   const incompleteOutgoingItems = useMemo(() => {
     return goodsItems
       .filter(item => {
         return item.type === GoodsType.OUTGOING &&
                item.status === GoodsStatus.IN_PREPARATION &&
-               item.isComplete === false;
+               item.isComplete === false &&
+               Boolean(item.deliveryDeadline);
       })
       .sort((a, b) => {
-        if (a.deliveryDeadline && b.deliveryDeadline) {
-          return new Date(a.deliveryDeadline).getTime() - new Date(b.deliveryDeadline).getTime();
-        }
-        if (a.deliveryDeadline) return -1;
-        if (b.deliveryDeadline) return 1;
-        return ensureDate(b.createdAt).getTime() - ensureDate(a.createdAt).getTime();
+        return new Date(a.deliveryDeadline!).getTime() - new Date(b.deliveryDeadline!).getTime();
       });
   }, [goodsItems]);
 
+  // Registrazioni senza data di scadenza (materialmente incomplete / in sospeso)
+  const pendingWithoutDeadlineItems = useMemo(() => {
+    return goodsItems
+      .filter(item => {
+        return item.type === GoodsType.OUTGOING &&
+               item.status === GoodsStatus.IN_PREPARATION &&
+               item.isComplete === false &&
+               !item.deliveryDeadline;
+      })
+      .sort((a, b) => ensureDate(b.createdAt).getTime() - ensureDate(a.createdAt).getTime());
+  }, [goodsItems]);
+
+  // Pratiche doganali in attesa di documenti
   const activeCustomsItems = useMemo(() => {
     return goodsItems
       .filter(item => 
@@ -421,6 +431,16 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate, logs, goodsItems, inv
       )
       .sort((a, b) => ensureDate(b.createdAt).getTime() - ensureDate(a.createdAt).getTime());
   }, [goodsItems]);
+
+  // Sezione unificata Pratiche in Sospeso (dogana + registrazioni senza data)
+  const pendingCasesItems = useMemo(() => {
+    const map = new Map<string, GoodsItem>();
+    activeCustomsItems.forEach(item => map.set(item.id, item));
+    pendingWithoutDeadlineItems.forEach(item => map.set(item.id, item));
+    return Array.from(map.values()).sort(
+      (a, b) => ensureDate(b.createdAt).getTime() - ensureDate(a.createdAt).getTime()
+    );
+  }, [activeCustomsItems, pendingWithoutDeadlineItems]);
 
   const stats = useMemo(() => {
     return {
@@ -511,47 +531,89 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate, logs, goodsItems, inv
             />
       </section>
 
-      {/* SEZIONE SPECIALE: DOGANA */}
-      {activeCustomsItems.length > 0 && (
+      {/* SEZIONE SPECIALE: PRATICHE IN SOSPESO (DOGANA E REGISTRAZIONI SENZA SCADENZA) */}
+      {pendingCasesItems.length > 0 && (
         <section className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm animate-fade-in font-sans">
-          <div className="px-2.5 py-1 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
+          <div className="px-3 py-1.5 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
             <span className="flex items-center gap-1.5">
-              <span className="text-[10px]">📋</span>
-              <h2 className="text-[9px] font-black text-slate-500 uppercase tracking-wider">
-                Pratiche Dogana in Sospeso ({activeCustomsItems.length})
+              <span className="text-xs">📋</span>
+              <h2 className="text-[10px] font-black text-slate-700 uppercase tracking-wider">
+                Pratiche in Sospeso ({pendingCasesItems.length})
               </h2>
             </span>
+            <div className="flex items-center gap-1.5 text-[9px] text-slate-400 font-semibold">
+              {pendingWithoutDeadlineItems.length > 0 && (
+                <span>{pendingWithoutDeadlineItems.length} senza scadenza</span>
+              )}
+              {pendingWithoutDeadlineItems.length > 0 && activeCustomsItems.length > 0 && (
+                <span>·</span>
+              )}
+              {activeCustomsItems.length > 0 && (
+                <span>{activeCustomsItems.length} dogana</span>
+              )}
+            </div>
           </div>
           <ul className="divide-y divide-slate-100 bg-white">
-            {activeCustomsItems.map((item) => {
+            {pendingCasesItems.map((item) => {
+              const isCustomsPending = item.isCustomsRequired === true && item.customsDocStatus !== "READY" && item.status !== GoodsStatus.WAREHOUSED;
+              const isNoDeadline = item.status === GoodsStatus.IN_PREPARATION && item.isComplete === false && !item.deliveryDeadline;
+
               return (
                 <li key={item.id} className="relative">
                   <SwipeableItem 
                     onDelete={onDeleteItem ? () => onDeleteItem(item.id) : undefined}
                     confirmMessage={`Sei sicuro di voler eliminare la registrazione ${item.registrationNumber ? `N° ${item.registrationNumber}` : ''} (${item.party})?`}
                   >
-                    <div className="py-2 px-2.5 hover:bg-slate-50/50 transition-colors flex items-center justify-between gap-3 text-left">
-                      <div className="min-w-0 flex items-center gap-2 cursor-pointer flex-grow" onClick={() => onEditItem(item)}>
+                    <div className="py-2.5 px-3 hover:bg-slate-50/70 transition-colors flex items-center justify-between gap-3 text-left">
+                      <div className="min-w-0 flex items-center gap-2 cursor-pointer flex-grow flex-wrap" onClick={() => onEditItem(item)}>
                         {item.registrationNumber !== undefined && (
                           <span className="text-[9px] font-mono font-bold bg-slate-100 text-slate-600 border border-slate-200/80 px-1.5 py-0.5 rounded shrink-0">
                             N° {item.registrationNumber}
                           </span>
                         )}
-                        <span className="font-extrabold text-slate-800 text-xs truncate max-w-[150px] sm:max-w-sm">{item.party}</span>
+                        <span className="font-extrabold text-slate-800 text-xs truncate max-w-[140px] sm:max-w-xs">{item.party}</span>
                         {item.registrationNumber === undefined && (
                           <span className="text-[9px] text-slate-400 font-mono shrink-0">
                             #{item.id.slice(-4).toUpperCase()}
                           </span>
                         )}
+                        
+                        {/* Badge pratiche */}
+                        {isNoDeadline && (
+                          <span className="text-[8px] bg-amber-50 text-amber-800 border border-amber-200/80 px-1.5 py-0.5 rounded font-black uppercase tracking-tight">
+                            SENZA SCADENZA
+                          </span>
+                        )}
+                        {isCustomsPending && (
+                          <span className="text-[8px] bg-red-50 text-red-700 border border-red-200/80 px-1.5 py-0.5 rounded font-black uppercase tracking-tight">
+                            DOGANA
+                          </span>
+                        )}
+                        {item.isBoxed && (
+                          <span className="text-[8px] bg-slate-800 text-white px-1.5 py-0.5 rounded font-black uppercase">
+                            INSCATOLATO
+                          </span>
+                        )}
+                        {item.isCourierBooked && (
+                          <span className="text-[8px] bg-blue-600 text-white px-1.5 py-0.5 rounded font-black uppercase">
+                            PRESA FATTA
+                          </span>
+                        )}
+                        {item.hasPedals && (
+                          <span className="text-[8px] bg-emerald-700 text-white px-1.5 py-0.5 rounded font-black uppercase">
+                            + PEDALI
+                          </span>
+                        )}
+
                         {item.notes && (
-                          <span className="text-[10px] text-slate-400 truncate hidden sm:inline italic">
+                          <span className="text-[10px] text-slate-400 truncate hidden md:inline italic">
                             - "{item.notes}"
                           </span>
                         )}
                       </div>
                       
-                      <div className="flex items-center gap-3 shrink-0">
-                        {onUpdateCustomsStatus && (
+                      <div className="flex items-center gap-2 shrink-0">
+                        {isCustomsPending && onUpdateCustomsStatus && (
                           <button
                             onClick={(e) => {
                               e.stopPropagation();
@@ -563,9 +625,17 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate, logs, goodsItems, inv
                             <div className="w-3.5 h-3.5 rounded border border-slate-300 bg-white flex items-center justify-center">
                               {/* empty square */}
                             </div>
-                            <span className="leading-none text-[10px] font-semibold">Documenti pronti</span>
+                            <span className="leading-none text-[10px] font-semibold">Doc pronti</span>
                           </button>
                         )}
+                        <button
+                          onClick={() => onEditItem(item)}
+                          className="flex items-center gap-1 text-[10px] font-semibold text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 border border-slate-200/80 px-2 py-1 rounded-lg transition-colors cursor-pointer"
+                          title="Apri e gestisci scheda"
+                        >
+                          <PencilIcon className="w-3 h-3 text-slate-500" />
+                          <span className="hidden sm:inline">Gestisci</span>
+                        </button>
                       </div>
                     </div>
                   </SwipeableItem>
@@ -582,7 +652,7 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate, logs, goodsItems, inv
               <div className="px-3 py-1.5 border-b border-amber-100 flex items-center justify-between bg-amber-100/50">
                   <div className="flex items-center gap-2">
                     <ExclamationTriangleIcon className="w-3.5 h-3.5 text-amber-600" />
-                    <h2 className="text-[9px] font-black text-amber-800 uppercase tracking-widest">Da Completare ({incompleteOutgoingItems.length})</h2>
+                    <h2 className="text-[9px] font-black text-amber-800 uppercase tracking-widest">Spedizioni da Completare ({incompleteOutgoingItems.length})</h2>
                   </div>
               </div>
               <ul className="divide-y divide-amber-100">
@@ -857,6 +927,11 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate, logs, goodsItems, inv
                                             <span className="font-bold text-slate-900 ml-1">{log.itemParty}</span>.
                                         </p>
                                         </div>
+                                        {log.details && (
+                                            <p className="text-[11px] text-slate-500 mt-0.5 line-clamp-2 italic leading-tight">
+                                                {humanizeDetails(log.details)}
+                                            </p>
+                                        )}
                                         <div className="flex items-center gap-3 mt-1.5">
                                         <p className="text-[10px] font-mono font-bold text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200 uppercase tracking-tighter">
                                             {logDate.toLocaleDateString('it-IT')} — {logDate.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}

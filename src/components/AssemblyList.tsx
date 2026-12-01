@@ -5,7 +5,7 @@ import { AssemblyItem, AssemblyStatus, AssemblyDeliveryMethod, Photo, HistoryLog
 import { PlusIcon, ArrowLeftIcon, SearchIcon, PencilIcon, CheckCircleIcon, ClockIcon, UndoIcon, WrenchIcon, TruckIcon, UserIcon, CloseIcon, ChevronDownIcon, ExclamationTriangleIcon, TrashIcon } from './Icons';
 import PullToRefresh from './PullToRefresh';
 import Modal from './Modal';
-import { getActionVisuals } from '../utils/actions';
+import { getActionVisuals, humanizeDetails } from '../utils/actions';
 
 interface AssemblyListProps {
   items: AssemblyItem[];
@@ -432,7 +432,7 @@ const AssemblyList: React.FC<AssemblyListProps> = ({ items, onAdd, onEdit, onDel
                                                                   </p>
                                                               </div>
                                                               <p className="text-[11px] text-slate-600 mt-0.5 leading-tight font-medium">
-                                                                  {log.details}
+                                                                  {humanizeDetails(log.details)}
                                                               </p>
                                                           </div>
                                                       </div>

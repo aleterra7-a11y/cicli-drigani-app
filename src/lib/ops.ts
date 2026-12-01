@@ -584,7 +584,7 @@ export const convertQuoteToGoods = async (actor: Actor, q: Quote): Promise<{ goo
 // Profilo e manutenzione
 // ---------------------------------------------------------------------------
 
-export const updateMyProfile = (uid: string, data: { displayName?: string; notifyMuted?: string[] }) =>
+export const updateMyProfile = (uid: string, data: { displayName?: string; notifyMuted?: string[]; recentSearches?: string[] }) =>
   updateDoc(doc(db, 'users', uid), clean({ ...data, updatedAt: nowIso() }));
 
 export const setMaintenance = (actor: Actor, isSuspended: boolean) =>

@@ -1,6 +1,6 @@
 import React from 'react';
 import { HistoryLog } from '../lib/types';
-import { getCleanActionVerb, getActionVisuals } from '../utils/actions';
+import { getCleanActionVerb, getActionVisuals, humanizeDetails } from '../utils/actions';
 import { CloseIcon } from './Icons';
 
 interface NotificationPanelProps {
@@ -38,6 +38,11 @@ const NotificationPanel: React.FC<NotificationPanelProps> = ({ logs, onClose, on
                       <p className="text-sm text-gray-700 leading-snug">
                         <span className="font-semibold">{userName}</span> {verb} <span className="font-semibold">{log.itemParty}</span>.
                       </p>
+                      {log.details && (
+                        <p className="text-xs text-gray-600 mt-0.5 line-clamp-2">
+                          {humanizeDetails(log.details)}
+                        </p>
+                      )}
                       <p className="text-xs text-gray-500 mt-1">
                         {new Date(log.timestamp).toLocaleString('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
                       </p>

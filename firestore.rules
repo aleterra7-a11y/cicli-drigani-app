@@ -19,12 +19,18 @@ service cloud.firestore {
     match /users/{uid} {
       allow read: if active() || (signedIn() && request.auth.uid == uid);
       allow update: if signedIn() && request.auth.uid == uid
-                    && onlyChanged(['displayName', 'notifyMuted', 'updatedAt']);
+                    && onlyChanged(['displayName', 'notifyMuted', 'recentSearches', 'updatedAt']);
     }
 
     // Token notifiche: ciascuno solo il proprio
     match /fcmTokens/{uid} {
       allow read, write: if signedIn() && request.auth.uid == uid;
+    }
+
+    // Operatori online (ognuno aggiorna solo la propria presenza)
+    match /presence/{uid} {
+      allow read: if active();
+      allow write: if active() && request.auth.uid == uid;
     }
 
     match /system_settings/{id} {

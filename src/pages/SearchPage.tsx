@@ -19,7 +19,7 @@ const Section: React.FC<{ title: string; count: number; children: React.ReactNod
 const SearchPage: React.FC = () => {
   const [params] = useSearchParams();
   const navigate = useNavigate();
-  const { goods, quotes, customers, assemblies, inventory } = useData();
+  const { goods, quotes, customers, assemblies, inventory, logs } = useData();
   const q = norm(params.get('q') || '');
 
   const r = useMemo(() => {
@@ -38,12 +38,17 @@ const SearchPage: React.FC = () => {
 
   return (
     <div className="max-w-4xl mx-auto pb-12 animate-fade-in">
-      <h1 className="text-2xl font-black tracking-tighter uppercase mb-1">Ricerca</h1>
-      <p className="text-sm text-slate-500 mb-6">“{params.get('q')}” · {total} risultati</p>
+      {r.goods.length === 0 && (
+        <>
+          <h1 className="text-2xl font-black tracking-tighter uppercase mb-1">Ricerca</h1>
+          <p className="text-sm text-slate-500 mb-6">“{params.get('q')}” · {total} risultati</p>
+        </>
+      )}
 
       {r.goods.length > 0 && (
         <div className="mb-6">
-          <SearchResults results={r.goods} query={params.get('q') || ''} onClearSearch={() => navigate('/')}
+          <SearchResults results={r.goods} query={params.get('q') || ''} logs={logs} onClearSearch={() => navigate('/')}
+            onSearch={(q) => navigate(`/cerca?q=${encodeURIComponent(q)}`)}
             onNavigateToItem={(g) => navigate(`${g.type === GoodsType.INCOMING ? '/entrate' : '/uscite'}?item=${g.id}`)} />
         </div>
       )}
