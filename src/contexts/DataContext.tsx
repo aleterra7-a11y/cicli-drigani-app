@@ -59,7 +59,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }),
       historyLogs: syncCollection<HistoryLog>({
         name: 'historyLogs', field: 'timestamp',
-        initial: [orderBy('timestamp', 'desc'), limit(300)],
+        initial: [orderBy('timestamp', 'desc'), limit(300)], initialLimit: 300,
         onChange: (items) => setLogs(items.sort(byDesc('timestamp')).slice(0, MAX_LOGS)),
         onAdded: (log) => {
           if (log.user === user.email) return;

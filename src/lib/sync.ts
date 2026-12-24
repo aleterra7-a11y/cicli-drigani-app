@@ -11,7 +11,7 @@
  * Le eliminazioni arrivano tramite la collezione "deletions" (vedi ops.ts).
  */
 import {
-  collection, getDocs, getDocsFromCache, onSnapshot, query, where,
+  collection, getCountFromServer, getDocs, getDocsFromCache, onSnapshot, query, where,
   type DocumentData, type QueryConstraint,
 } from 'firebase/firestore';
 import { db, firebaseConfig } from './firebase';
@@ -58,6 +58,8 @@ export interface SyncOptions<T> {
   field: string;
   /** Prima lettura: se indicata, al posto dell'intera collezione (es. ultimi 300 log) */
   initial?: QueryConstraint[];
+  /** Quanti documenti legge la prima lettura "initial" (per il controllo di coerenza) */
+  initialLimit?: number;
   onChange: (items: T[]) => void;
   /** Documenti nuovi arrivati dal server mentre l'app è aperta */
   onAdded?: (item: T) => void;
@@ -120,7 +122,35 @@ export const syncCollection = <T extends { id: string }>(o: SyncOptions<T>): Syn
     }
     save();
 
+    // Controllo di coerenza (costa pochissimo: 1 lettura ogni 1000 documenti).
+    // Se dopo il delta il numero di documenti sul server non torna con quello locale
+    // (es. dati copiati dalla 3.0 con date vecchie, o eliminazioni perse) si rilegge tutto.
+    let checked = false;
+    const verify = async () => {
+      if (checked || stopped) return;
+      checked = true;
+      try {
+        const count = (await getCountFromServer(collection(db, o.name))).data().count;
+        if (stopped) return;
+        const limitN = o.initialLimit ?? Infinity;
+        if (!o.initial && count !== map.size) {
+          const snap = await getDocs(collection(db, o.name));
+          if (stopped) return;
+          map.clear();
+          snap.forEach((d) => put(d.id, d.data()));
+          fullAt = Date.now();
+          emit(); save();
+        } else if (o.initial && map.size < limitN && count > map.size) {
+          const snap = await getDocs(query(collection(db, o.name), ...o.initial));
+          if (stopped) return;
+          snap.forEach((d) => put(d.id, d.data()));
+          emit(); save();
+        }
+      } catch (e) { console.warn(`[sync] controllo ${o.name}`, e); }
+    };
+
     unsub = onSnapshot(query(collection(db, o.name), where(o.field, '>', shiftIso(since, -MARGIN_MS))), (snap) => {
+      if (!snap.metadata.fromCache && !checked) setTimeout(verify, 2500);
       snap.docChanges().forEach((c) => {
         if (c.type === 'removed') return;
         put(c.doc.id, c.doc.data());
