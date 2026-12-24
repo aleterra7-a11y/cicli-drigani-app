@@ -162,7 +162,7 @@ const AppLayout: React.FC = () => {
               onClearRecentSearches={() => saveRecentSearches([])}
             />
             <NotificationManager />
-            <div className="relative" ref={bellRef}>
+            <div className="sm:relative" ref={bellRef}>
               <button
                 onClick={() => { setPanelOpen((o) => !o); resetUnread(); }}
                 className="p-2 rounded-xl header-btn relative"

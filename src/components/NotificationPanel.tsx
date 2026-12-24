@@ -11,7 +11,7 @@ interface NotificationPanelProps {
 
 const NotificationPanel: React.FC<NotificationPanelProps> = ({ logs, onClose, onNotificationClick }) => {
   return (
-    <div className="absolute top-full max-sm:left-3 max-sm:right-3 sm:right-0 sm:w-96 mt-2 bg-white rounded-xl shadow-2xl border border-gray-200 z-50 max-h-[72dvh] sm:max-h-[70vh] flex flex-col overflow-hidden">
+    <div className="absolute top-full max-sm:left-3 max-sm:right-3 sm:right-0 sm:w-96 mt-2 bg-white text-slate-900 rounded-xl shadow-2xl border border-gray-200 z-50 max-h-[72dvh] sm:max-h-[70vh] flex flex-col overflow-hidden">
       <div className="flex justify-between items-center p-3 border-b border-gray-200 shrink-0">
         <h3 className="font-semibold text-gray-800">Notifiche</h3>
         <button onClick={onClose} className="p-1 text-gray-400 hover:text-gray-700 rounded-lg cursor-pointer" aria-label="Chiudi notifiche">
