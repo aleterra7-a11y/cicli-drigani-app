@@ -442,6 +442,11 @@ export default {
       const body = req.method === 'POST' && (req.headers.get('content-type') || '').includes('application/json')
         ? await req.json().catch(() => ({})) as any : {};
 
+      // Indirizzo dell'app tra i domini autorizzati di Firebase (serve ai link per la password)
+      if (env.GOOGLE_SERVICE_ACCOUNT) {
+        ctx.waitUntil(admins(env).auth.ensureAuthorizedDomain(url.host).catch((e) => console.warn('domini autorizzati', e)));
+      }
+
       if (path === '/api/claim-admin' && req.method === 'POST') return json(await handleClaimAdmin(env, caller));
 
       requireActive(caller);

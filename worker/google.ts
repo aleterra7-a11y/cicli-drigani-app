@@ -233,8 +233,24 @@ export class AuthAdmin {
   }
 
   async resetLink(email: string, continueUrl: string): Promise<string> {
+    await this.ensureAuthorizedDomain(new URL(continueUrl).host).catch((e) => console.warn('domini autorizzati', e));
     const r = await this.call('accounts:sendOobCode', { requestType: 'PASSWORD_RESET', email, returnOobLink: true, continueUrl });
     return r.oobLink;
+  }
+
+  /** L'indirizzo dell'app deve essere tra i "domini autorizzati" di Firebase Auth: lo aggiungiamo da soli. */
+  private static checkedDomains = new Set<string>();
+  async ensureAuthorizedDomain(host: string) {
+    if (AuthAdmin.checkedDomains.has(host)) return;
+    const url = `https://identitytoolkit.googleapis.com/admin/v2/projects/${this.projectId}/config`;
+    const headers = { authorization: `Bearer ${await accessToken(this.sa)}`, 'content-type': 'application/json' };
+    const cfg = await (await fetch(url, { headers })).json() as { authorizedDomains?: string[] };
+    const domains = cfg.authorizedDomains || [];
+    if (!domains.includes(host)) {
+      const res = await fetch(`${url}?updateMask=authorizedDomains`, { method: 'PATCH', headers, body: JSON.stringify({ authorizedDomains: [...domains, host] }) });
+      if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
+    }
+    AuthAdmin.checkedDomains.add(host);
   }
 }
 
