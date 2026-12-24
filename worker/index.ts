@@ -12,7 +12,7 @@
  *
  * Tutto il resto è l'app (cartella dist), servita come sito statico.
  */
-import { AuthAdmin, Firestore, accessToken, parseServiceAccount, sendPush, verifyIdToken, type Caller } from './google';
+import { AuthAdmin, Firestore, parseServiceAccount, sendPush, verifyIdToken, type Caller } from './google';
 
 export interface Env {
   ASSETS: Fetcher;
@@ -483,22 +483,7 @@ export default {
         let sa = false;
         try { sa = parseServiceAccount(env.GOOGLE_SERVICE_ACCOUNT).project_id === env.FIREBASE_PROJECT_ID; } catch { /* non configurato */ }
         const key = (env.GEMINI_API_KEY || '').trim();
-        // Diagnostica temporanea: solo il numero di documenti per collezione (nessun dato)
-        let counts: Record<string, number | string> | undefined;
-        if (sa && url.searchParams.get('conta') === '1') {
-          counts = {};
-          const sacc = parseServiceAccount(env.GOOGLE_SERVICE_ACCOUNT);
-          const tok = await accessToken(sacc);
-          for (const c of ['goods', 'historyLogs', 'users', 'counters', 'deletions']) {
-            const r = await fetch(`https://firestore.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents:runAggregationQuery`, {
-              method: 'POST', headers: { authorization: `Bearer ${tok}`, 'content-type': 'application/json' },
-              body: JSON.stringify({ structuredAggregationQuery: { structuredQuery: { from: [{ collectionId: c }] }, aggregations: [{ alias: 'n', count: {} }] } }),
-            });
-            const j = await r.json() as any;
-            counts[c] = r.ok ? Number(j?.[0]?.result?.aggregateFields?.n?.integerValue ?? 0) : `errore ${r.status}`;
-          }
-        }
-        return json({ ok: true, project: env.FIREBASE_PROJECT_ID, serviceAccount: sa, ai: !!key && key.toLowerCase() !== 'nessuna', counts });
+        return json({ ok: true, project: env.FIREBASE_PROJECT_ID, serviceAccount: sa, ai: !!key && key.toLowerCase() !== 'nessuna' });
       }
 
       const caller = await authenticate(req, env);
