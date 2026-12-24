@@ -123,7 +123,7 @@ const AppLayout: React.FC = () => {
   };
 
   return (
-    <div className="min-h-[100dvh] app-bg text-slate-900 pb-[calc(env(safe-area-inset-bottom)+6.5rem)] sm:pb-10">
+    <div className="min-h-[100dvh] bg-slate-50 text-slate-900 pb-[calc(env(safe-area-inset-bottom)+5rem)] sm:pb-10">
       {role === 'admin' && maintenance.on && (
         <div className="bg-amber-500 text-slate-950 px-4 py-2 text-xs font-bold flex items-center justify-between gap-3 pt-safe">
           <span>MANUTENZIONE ATTIVA: gli altri utenti vedono la schermata di blocco.</span>
@@ -138,7 +138,7 @@ const AppLayout: React.FC = () => {
         </div>
       )}
 
-      <header className="sticky top-0 z-40 glass border-b border-slate-200/70 mb-5 pt-safe">
+      <header className="sticky top-0 z-40 bg-slate-50/90 backdrop-blur-md border-b border-slate-200 mb-5 pt-safe">
         <div className="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2 min-w-0">
             {!isHome && (
@@ -147,9 +147,8 @@ const AppLayout: React.FC = () => {
               </button>
             )}
             <NavLink to="/" className="flex items-center gap-2.5 min-w-0">
-              <span className="brand-mark p-1.5 rounded-xl shrink-0"><BoxIcon className="w-6 h-6" /></span>
+              <span className="bg-slate-900 text-white p-1.5 rounded-lg shadow-sm shrink-0"><BoxIcon className="w-6 h-6" /></span>
               <span className="text-lg font-black tracking-tight uppercase truncate">Cicli Drigani</span>
-              <span className="badge-40 shrink-0">4.0</span>
             </NavLink>
           </div>
 
@@ -217,7 +216,7 @@ const AppLayout: React.FC = () => {
             {[...PRIMARY_TABS, ...MORE_LINKS.slice(0, 4)].map((t) => (
               <NavLink key={t.to} to={t.to} end={'end' in t ? !!(t as any).end : false}
                 className={({ isActive }) => `px-3 py-1.5 rounded-lg text-xs font-black uppercase tracking-wider whitespace-nowrap transition-colors ${
-                  isActive ? 'tab-active-pill text-white' : 'text-slate-500 hover:bg-white/80 hover:text-slate-900'}`}>
+                  isActive ? 'bg-slate-900 text-white' : 'text-slate-500 hover:bg-white hover:text-slate-900'}`}>
                 {t.label}
               </NavLink>
             ))}
@@ -232,23 +231,17 @@ const AppLayout: React.FC = () => {
       </main>
 
       {/* Barra in basso su telefono, come un'app nativa */}
-      <nav className="sm:hidden fixed inset-x-3 z-40 bottom-[calc(env(safe-area-inset-bottom)+0.5rem)] glass-card border border-white/70 rounded-[26px] shadow-[0_12px_32px_-12px_rgba(15,23,42,0.35)]">
-        <div className="grid grid-cols-5 px-1.5 py-1.5">
+      <nav className="sm:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur border-t border-slate-200 pb-[env(safe-area-inset-bottom)]">
+        <div className="grid grid-cols-5">
           {PRIMARY_TABS.map((t) => (
             <NavLink key={t.to} to={t.to} end={t.end}
-              className={({ isActive }) => `flex flex-col items-center gap-0.5 py-1 text-[10px] font-bold transition-colors ${isActive ? 'text-slate-900' : 'text-slate-400'}`}>
-              {({ isActive }) => (
-                <>
-                  <span className={`flex items-center justify-center w-11 h-8 rounded-2xl transition-all ${isActive ? 'tab-active-pill text-white animate-pop' : ''}`}>
-                    <t.icon className="w-[22px] h-[22px]" />
-                  </span>
-                  {t.label}
-                </>
-              )}
+              className={({ isActive }) => `flex flex-col items-center gap-0.5 py-2 text-[10px] font-bold ${isActive ? 'text-slate-900' : 'text-slate-400'}`}>
+              <t.icon className="w-6 h-6" />
+              {t.label}
             </NavLink>
           ))}
-          <button onClick={() => setMoreOpen(true)} className={`flex flex-col items-center gap-0.5 py-1 text-[10px] font-bold ${moreOpen ? 'text-slate-900' : 'text-slate-400'}`}>
-            <span className={`flex items-center justify-center w-11 h-8 rounded-2xl ${moreOpen ? 'tab-active-pill text-white' : ''}`}><MoreIcon className="w-[22px] h-[22px]" /></span>
+          <button onClick={() => setMoreOpen(true)} className={`flex flex-col items-center gap-0.5 py-2 text-[10px] font-bold ${moreOpen ? 'text-slate-900' : 'text-slate-400'}`}>
+            <MoreIcon className="w-6 h-6" />
             Altro
           </button>
         </div>
@@ -259,7 +252,7 @@ const AppLayout: React.FC = () => {
           <div className="absolute bottom-0 inset-x-0 bg-white rounded-t-3xl p-4 pb-[calc(env(safe-area-inset-bottom)+1rem)] animate-slide-up" onClick={(e) => e.stopPropagation()}>
             <div className="w-10 h-1 bg-slate-200 rounded-full mx-auto mb-4" />
             <div className="flex items-center gap-3 px-2 pb-3 mb-2 border-b border-slate-100">
-              <div className="w-10 h-10 rounded-2xl brand-mark flex items-center justify-center font-black">{displayName.charAt(0).toUpperCase()}</div>
+              <div className="w-10 h-10 rounded-full bg-slate-100 flex items-center justify-center font-black text-slate-500">{displayName.charAt(0).toUpperCase()}</div>
               <div className="min-w-0">
                 <p className="font-bold truncate">{displayName}</p>
                 <p className="text-xs text-slate-400 truncate">{profile?.email} · {role ? ROLE_LABELS[role] : ''}</p>
@@ -268,7 +261,7 @@ const AppLayout: React.FC = () => {
             <div className="-mx-4 mb-3"><OnlineList /></div>
             <div className="grid grid-cols-3 gap-2">
               {moreLinks.map((l) => (
-                <NavLink key={l.to} to={l.to} className="flex flex-col items-center gap-1.5 p-3 rounded-2xl bg-white border border-slate-200/80 shadow-sm text-[11px] font-bold text-slate-700 text-center active:scale-95 transition-transform">
+                <NavLink key={l.to} to={l.to} className="flex flex-col items-center gap-1.5 p-3 rounded-2xl bg-slate-50 border border-slate-100 text-[11px] font-bold text-slate-700 text-center">
                   <l.icon className="w-6 h-6" />
                   {l.label}
                 </NavLink>
