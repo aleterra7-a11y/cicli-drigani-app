@@ -46,10 +46,10 @@ export const ToastProvider: React.FC<{ children: ReactNode }> = ({ children }) =
   return (
     <ToastContext.Provider value={contextValue}>
       {children}
-      {/* Posizionamento in alto a destra su desktop e in alto centrato su mobile per non coprire tastiere e pulsanti inferiori */}
+      {/* Su telefono appena sotto la barra scura (e sotto l'orologio dell'iPhone), su computer in alto a destra */}
       <div
         aria-live="polite"
-        className="fixed top-3 left-3 right-3 sm:left-auto sm:right-5 sm:top-5 flex flex-col items-center sm:items-end gap-2.5 pointer-events-none z-[9999] max-w-sm ml-auto mr-auto sm:mr-0"
+        className="fixed top-[calc(env(safe-area-inset-top)+4.75rem)] left-3 right-3 sm:left-auto sm:right-5 sm:top-[5.5rem] flex flex-col items-center sm:items-end gap-2.5 pointer-events-none z-[9999] max-w-sm ml-auto mr-auto sm:mr-0"
       >
         {toasts.map(toast => (
           <Toast

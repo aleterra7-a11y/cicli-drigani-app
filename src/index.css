@@ -92,8 +92,8 @@ input[type="text"], input[type="number"], input[type="email"], input[type="passw
 /* Aree sicure iPhone (notch / barra home) quando l'app è installata */
 .pt-safe { padding-top: env(safe-area-inset-top); }
 
-html { -webkit-tap-highlight-color: transparent; }
-body { overscroll-behavior-y: none; }
+html { -webkit-tap-highlight-color: transparent; background-color: #0f172a; }
+body { overscroll-behavior-y: none; background-color: #f1f5f9; min-height: 100dvh; }
 /* Evita lo zoom automatico di Safari sui campi con testo < 16px */
 @media (max-width: 640px) {
   input, select, textarea { font-size: 16px !important; }
