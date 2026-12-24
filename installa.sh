@@ -4,7 +4,9 @@
 # Uso, dal Terminale del Mac:
 #   cd ~/Downloads/cicli-drigani-app && bash installa.sh            → installazione completa
 #   bash installa.sh ricopia                                         → ricopia i dati dalla 3.0 (solo ciò che è cambiato)
-#   bash installa.sh aggiorna                                        → pubblica una nuova versione dell'app
+#
+# L'app viene pubblicata da Cloudflare in automatico a ogni aggiornamento del codice su GitHub
+# (aleterra7-a11y/cicli-drigani-app): questo script non deve accedere a Cloudflare.
 #
 # Si può rilanciare quando vuoi: i passaggi già fatti vengono saltati.
 # La 3.0 non viene mai modificata: dal vecchio progetto si LEGGE soltanto.
@@ -14,8 +16,8 @@ STATE=".installazione-cloudflare"
 mkdir -p "$STATE"
 NEW_PROJECT="cicli-drigani-gestionale"
 OLD_PROJECT="magazzino-ciclii-drigani"
-WR="npx --no-install wrangler"
-[ -f "$STATE/cf-token" ] && export CLOUDFLARE_API_TOKEN="$(cat "$STATE/cf-token")"
+APP_URL="https://cicli-drigani.aleterra7.workers.dev"
+CF_SETTINGS="https://dash.cloudflare.com/2d309093a35cb32e03dea2d8b6119599/workers/services/view/cicli-drigani/production/settings"
 
 blu()   { printf "\n\033[1;34m▶ %s\033[0m\n" "$1"; }
 ok()    { printf "\033[0;32m✔ %s\033[0m\n" "$1"; }
@@ -48,18 +50,7 @@ trova_chiave() {
   done
 }
 
-APP_URL=$(cat "$STATE/app-url" 2>/dev/null)
-
-pubblica() {
-  blu "Pubblicazione dell'app su Cloudflare"
-  npm run build || errore "Compilazione non riuscita."
-  local out
-  out=$($WR deploy 2>&1 | tee /dev/stderr) || errore "Pubblicazione non riuscita."
-  local url
-  url=$(echo "$out" | grep -oE 'https://[a-zA-Z0-9.-]+\.workers\.dev' | head -1)
-  [ -n "$url" ] && APP_URL="$url" && echo "$APP_URL" > "$STATE/app-url"
-  ok "App online: $APP_URL"
-}
+salute() { curl -s "$APP_URL/api/health" 2>/dev/null; }
 
 ricopia() {
   blu "Copia dei dati dalla 3.0 (la 3.0 viene solo letta)"
@@ -79,7 +70,7 @@ ricopia() {
     if [ -n "$HK" ]; then echo "$HK" > "$STATE/hash-key"; chmod 600 "$STATE/hash-key"; HASH_ARGS=(--hash-key "$HK"); fi
   fi
   node scripts/migrate.mjs --from-key "$OLD_KEY" --to-key "$NEW_KEY" \
-    --app-url "$APP_URL" --import-token "$(cat "$STATE/import-token")" \
+    --app-url "$APP_URL" \
     --admins "$(cat "$STATE/admins")" --default-role magazzino "${HASH_ARGS[@]}" \
     || errore "Copia interrotta: rilancia \"bash installa.sh ricopia\", riprende da dove era."
   segna migrazione
@@ -87,12 +78,11 @@ ricopia() {
 }
 
 case "$1" in
-  aggiorna) pubblica; exit 0 ;;
-  ricopia) [ -n "$APP_URL" ] || errore "Prima fai l'installazione completa (bash installa.sh)."; ricopia; exit 0 ;;
+  ricopia) fatto firebase-config || errore "Prima fai l'installazione completa (bash installa.sh)."; ricopia; exit 0 ;;
 esac
 
 # ---------------------------------------------------------------------------
-blu "1/7 · Controllo e installazione dei componenti"
+blu "1/6 · Controllo e installazione dei componenti"
 command -v node >/dev/null || errore "Node.js non è installato. Scaricalo da https://nodejs.org (versione LTS) e rilancia."
 NODE_MAJ=$(node -p "process.versions.node.split('.')[0]")
 [ "$NODE_MAJ" -ge 20 ] || errore "Serve Node.js 20 o successivo (hai la $(node -v)). Aggiorna da https://nodejs.org e rilancia."
@@ -103,7 +93,7 @@ fi
 ok "Componenti pronti"
 
 # ---------------------------------------------------------------------------
-blu "2/7 · Chiave del nuovo progetto Firebase"
+blu "2/6 · Chiave del nuovo progetto Firebase"
 if [ -f "$STATE/new-key" ] && [ -f "$(cat "$STATE/new-key")" ]; then
   NEW_KEY=$(cat "$STATE/new-key")
 else
@@ -113,54 +103,47 @@ fi
 ok "Chiave: $(basename "$NEW_KEY")"
 
 # ---------------------------------------------------------------------------
-blu "3/7 · Accesso a Cloudflare"
-until $WR whoami 2>/dev/null | grep -q "You are logged in"; do
-  unset CLOUDFLARE_API_TOKEN
-  echo ""
-  echo "   Serve un codice di accesso a Cloudflare (si crea una volta sola):"
-  echo "   1. Apri https://dash.cloudflare.com/profile/api-tokens  (con aleterra7@gmail.com)"
-  echo "   2. \"Create Token\" → accanto a \"Edit Cloudflare Workers\" premi \"Use template\""
-  echo "   3. In fondo \"Continue to summary\" → \"Create Token\" → premi \"Copy\""
-  read -r -s -p "   Incolla qui il codice (non si vede mentre incolli) e premi Invio: " CFT; echo ""
-  CFT=$(echo "$CFT" | tr -d '[:space:]')
-  [ -z "$CFT" ] && continue
-  export CLOUDFLARE_API_TOKEN="$CFT"
-  if $WR whoami 2>/dev/null | grep -q "You are logged in"; then
-    printf %s "$CFT" > "$STATE/cf-token"; chmod 600 "$STATE/cf-token"
-  else
-    avviso "Codice non valido, riprova."
-  fi
+blu "3/6 · App online"
+until salute | grep -q '"ok":true'; do
+  avviso "L'app non risponde ancora su $APP_URL (la pubblicazione automatica può richiedere 2-3 minuti)."
+  sleep 20
 done
-ok "Collegato a Cloudflare"
+ok "App online: $APP_URL"
 
 # ---------------------------------------------------------------------------
-blu "4/7 · Pubblicazione dell'app"
-if ! fatto deploy || [ -z "$APP_URL" ]; then pubblica; segna deploy; else ok "Già online: $APP_URL"; fi
-
-# ---------------------------------------------------------------------------
-blu "5/7 · Chiavi segrete del server"
-if ! fatto secret-sa; then
-  $WR secret put GOOGLE_SERVICE_ACCOUNT < "$NEW_KEY" || errore "Chiave di servizio non salvata."
-  segna secret-sa
-fi
-if ! fatto secret-token; then
-  [ -f "$STATE/import-token" ] || { openssl rand -hex 24 > "$STATE/import-token"; chmod 600 "$STATE/import-token"; }
-  printf %s "$(cat "$STATE/import-token")" | $WR secret put MIGRATION_TOKEN || errore "Codice di migrazione non salvato."
-  segna secret-token
-fi
-if ! fatto secret-gemini; then
+blu "4/6 · Chiave di servizio sul server Cloudflare"
+until salute | grep -q '"serviceAccount":true'; do
+  pbcopy < "$NEW_KEY"
   echo ""
-  echo "   Funzioni AI (riepilogo, lettura etichette e DDT, stima prezzi): serve una chiave Gemini gratuita."
-  echo "   Creala su https://aistudio.google.com/apikey (con garanzieciclidrigani@gmail.com) → \"Create API key\"."
-  read -r -s -p "   Incollala qui (non si vede mentre scrivi) oppure scrivi nessuna: " GK; echo ""
-  GK=${GK:-nessuna}
-  printf %s "$GK" | $WR secret put GEMINI_API_KEY || errore "Chiave Gemini non salvata."
-  segna secret-gemini
-fi
-ok "Chiavi salvate su Cloudflare (non sono nel codice)"
+  echo "   Ho COPIATO la chiave negli appunti (Cmd+V per incollarla). Ora:"
+  echo "   1. Apri $CF_SETTINGS"
+  echo "   2. Sezione \"Variables and Secrets\" → \"+ Add\""
+  echo "   3. Type: Secret · Variable name: GOOGLE_SERVICE_ACCOUNT · Value: Cmd+V"
+  echo "   4. Premi \"Deploy\" (o \"Save\")"
+  pausa
+  sleep 5
+done
+pbcopy < /dev/null
+ok "Chiave di servizio attiva sul server"
 
 # ---------------------------------------------------------------------------
-blu "6/7 · Configurazione del progetto Firebase"
+blu "5/6 · Funzioni AI (facoltativo)"
+if salute | grep -q '"ai":true'; then
+  ok "Gemini attivo"
+elif fatto no-ai; then
+  ok "Saltato (puoi aggiungerlo quando vuoi: GEMINI_API_KEY in $CF_SETTINGS)"
+else
+  echo "   Riepilogo, lettura etichette e DDT, stima prezzi: servono una chiave Gemini gratuita."
+  echo "   1. Crea la chiave su https://aistudio.google.com/apikey → \"Create API key\" → copia"
+  echo "   2. Apri $CF_SETTINGS → \"Variables and Secrets\" → \"+ Add\""
+  echo "      Type: Secret · Variable name: GEMINI_API_KEY · Value: incolla → \"Deploy\""
+  read -r -p "   Premi Invio quando hai fatto, oppure scrivi salta: " R
+  if [ "$R" = "salta" ]; then segna no-ai; ok "Saltato"
+  else sleep 5; salute | grep -q '"ai":true' && ok "Gemini attivo" || avviso "Gemini non ancora attivo: rilancia lo script dopo averlo aggiunto."; fi
+fi
+
+# ---------------------------------------------------------------------------
+blu "6/6 · Configurazione del progetto Firebase e copia dei dati"
 if ! fatto firebase-config; then
   node scripts/configura-firebase.mjs --key "$NEW_KEY" --app-url "$APP_URL"
   case $? in
@@ -171,8 +154,6 @@ if ! fatto firebase-config; then
 fi
 ok "Firebase configurato"
 
-# ---------------------------------------------------------------------------
-blu "7/7 · Copia dei dati dalla 3.0"
 if [ ! -f "$STATE/admins" ]; then
   read -r -p "   Chi sarà amministratore? (email separate da virgola) [garanzieciclidrigani@gmail.com]: " ADM
   echo "${ADM:-garanzieciclidrigani@gmail.com}" > "$STATE/admins"

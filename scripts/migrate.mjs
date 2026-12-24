@@ -16,7 +16,7 @@
  *
  * Uso:
  *   node scripts/migrate.mjs --from-key vecchio.json --to-key nuovo.json \
- *        --app-url https://cicli-drigani.xxx.workers.dev --import-token XXXX \
+ *        --app-url https://cicli-drigani.xxx.workers.dev \
  *        --admins garanzieciclidrigani@gmail.com --default-role magazzino [--hash-key ...] [--dry-run]
  *
  * Password: con --hash-key (vecchio progetto → Authentication → Utenti → menu ⋮ →
@@ -76,8 +76,8 @@ if (args.from === args.to) {
 const DRY = args['dry-run'];
 const fromBucket = args['from-bucket'] || `${args.from}.firebasestorage.app`;
 const appUrl = (args['app-url'] || '').replace(/\/+$/, '');
-if (!args['skip-files'] && (!appUrl || !args['import-token'])) {
-  console.error('Per copiare foto e documenti servono --app-url (indirizzo della nuova app) e --import-token.');
+if (!args['skip-files'] && !appUrl) {
+  console.error("Per copiare foto e documenti serve --app-url (indirizzo della nuova app).");
   process.exit(1);
 }
 const admins = new Set(args.admins.split(',').map((s) => s.trim().toLowerCase()).filter(Boolean));
@@ -233,7 +233,22 @@ const migrateUsers = async () => {
 // ---------------------------------------------------------------------------
 // 2) File (foto e documenti) → Cloudflare R2, tramite la nuova app
 // ---------------------------------------------------------------------------
+// Accesso al caricamento file: token dell'account di servizio del nuovo progetto (o --import-token)
+let cachedImport = { token: '', exp: 0 };
+const importToken = async () => {
+  if (args['import-token']) return args['import-token'];
+  if (cachedImport.exp > Date.now() + 60_000) return cachedImport.token;
+  const t = await dst.options.credential.getAccessToken();
+  cachedImport = { token: t.access_token, exp: Date.now() + (t.expires_in || 3000) * 1000 };
+  return cachedImport.token;
+};
+
 const migrateFiles = async () => {
+  // Prova d'accesso prima di copiare 15.000 file
+  const probe = await fetch(`${appUrl}/api/import-file?key=goods/_prova/accesso.txt`, {
+    method: 'PUT', headers: { authorization: `Bearer ${await importToken()}`, 'content-type': 'text/plain' }, body: 'ok',
+  }).catch((e) => ({ ok: false, status: 0, text: async () => e.message }));
+  if (!probe.ok) throw new Error(`l'app nuova rifiuta il caricamento dei file (${probe.status} ${await probe.text()}). La chiave GOOGLE_SERVICE_ACCOUNT su Cloudflare è quella del nuovo progetto?`);
   const from = getStorage(src).bucket();
   const [files] = await from.getFiles();
   let copied = 0, skipped = 0, failed = 0;
@@ -248,7 +263,7 @@ const migrateFiles = async () => {
         const [meta] = await f.getMetadata();
         const res = await fetch(`${appUrl}/api/import-file?key=${encodeURIComponent(f.name)}`, {
           method: 'PUT',
-          headers: { authorization: `Bearer ${args['import-token']}`, 'content-type': meta.contentType || 'application/octet-stream' },
+          headers: { authorization: `Bearer ${await importToken()}`, 'content-type': meta.contentType || 'application/octet-stream' },
           body: buf,
         });
         if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);

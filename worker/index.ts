@@ -379,6 +379,30 @@ const serveFile = async (env: Env, key: string, req: Request) => {
 };
 
 // ---------------------------------------------------------------------------
+// Accesso per la migrazione
+// ---------------------------------------------------------------------------
+
+const verifiedMigrationTokens = new Map<string, number>();
+
+const isMigrationCaller = async (req: Request, env: Env) => {
+  const h = req.headers.get('authorization') || '';
+  if (!h.startsWith('Bearer ')) return false;
+  const token = h.slice(7);
+  if (env.MIGRATION_TOKEN && token === env.MIGRATION_TOKEN) return true;
+  const cached = verifiedMigrationTokens.get(token);
+  if (cached && cached > Date.now()) return true;
+  let sa;
+  try { sa = parseServiceAccount(env.GOOGLE_SERVICE_ACCOUNT) as any; } catch { return false; }
+  const res = await fetch(`https://oauth2.googleapis.com/tokeninfo?access_token=${encodeURIComponent(token)}`);
+  if (!res.ok) return false;
+  const info = await res.json() as { azp?: string; aud?: string; email?: string; expires_in?: string };
+  const same = (sa.client_id && (info.azp === sa.client_id || info.aud === sa.client_id)) || info.email === sa.client_email;
+  if (!same) return false;
+  verifiedMigrationTokens.set(token, Date.now() + Math.min(Number(info.expires_in) || 300, 3000) * 1000);
+  return true;
+};
+
+// ---------------------------------------------------------------------------
 // Router
 // ---------------------------------------------------------------------------
 
@@ -396,17 +420,23 @@ export default {
 
       if (!path.startsWith('/api/')) return env.ASSETS.fetch(req);
 
-      // Migrazione dalla 3.0: carica un file con la chiave indicata
+      // Migrazione dalla 3.0: carica un file con la chiave indicata.
+      // Accesso: token OAuth dello stesso account di servizio salvato sul server (lo genera lo script
+      // di migrazione con la chiave del nuovo progetto), oppure MIGRATION_TOKEN se impostato.
       if (path === '/api/import-file' && req.method === 'PUT') {
-        const token = env.MIGRATION_TOKEN || '';
-        if (!token || req.headers.get('authorization') !== `Bearer ${token}`) throw new HttpError(403, 'Non autorizzato.');
+        if (!(await isMigrationCaller(req, env))) throw new HttpError(403, 'Non autorizzato.');
         const key = url.searchParams.get('key') || '';
         if (!FILE_FOLDERS.includes(key.split('/')[0]) || key.includes('..')) throw new HttpError(400, 'Chiave non valida.');
         await env.FILES.put(key, req.body, { httpMetadata: { contentType: req.headers.get('content-type') || 'application/octet-stream' } });
         return json({ url: `/files/${key}` });
       }
 
-      if (path === '/api/health') return json({ ok: true, project: env.FIREBASE_PROJECT_ID, ai: !!env.GEMINI_API_KEY });
+      if (path === '/api/health') {
+        let sa = false;
+        try { sa = parseServiceAccount(env.GOOGLE_SERVICE_ACCOUNT).project_id === env.FIREBASE_PROJECT_ID; } catch { /* non configurato */ }
+        const key = (env.GEMINI_API_KEY || '').trim();
+        return json({ ok: true, project: env.FIREBASE_PROJECT_ID, serviceAccount: sa, ai: !!key && key.toLowerCase() !== 'nessuna' });
+      }
 
       const caller = await authenticate(req, env);
       const body = req.method === 'POST' && (req.headers.get('content-type') || '').includes('application/json')

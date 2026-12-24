@@ -60,7 +60,7 @@ Lo script si ferma solo dove serve te:
 Se si interrompe, rilancialo: riparte dal punto in cui si era fermato (`.installazione-cloudflare/` tiene traccia; il codice Cloudflare è salvato lì).
 
 - `bash installa.sh ricopia` → ricopia dalla 3.0 solo ciò che è cambiato (es. il giorno del passaggio)
-- `bash installa.sh aggiorna` → pubblica una nuova versione dell'app
+- Aggiornamenti: ogni push su `main` viene pubblicato da Cloudflare in automatico (Workers Builds)
 
 ## Notifiche su iPhone
 
