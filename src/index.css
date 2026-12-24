@@ -98,3 +98,13 @@ body { overscroll-behavior-y: none; }
 @media (max-width: 640px) {
   input, select, textarea { font-size: 16px !important; }
 }
+
+/* Barra in alto scura: pulsanti chiari su fondo blu notte */
+.header-btn {
+  @apply bg-white/10 border border-white/15 text-slate-100 hover:bg-white/15 transition-colors;
+}
+/* Ricerca dentro la barra scura (chiusa: trasparente; aperta: bianca) */
+.header-dark .h-10.bg-white { @apply bg-white/10 border-white/15 shadow-none; }
+.header-dark .h-10.bg-white:not(:focus-within) svg { @apply text-slate-100; }
+.header-dark .h-10.bg-white:not(:focus-within) input { @apply text-white placeholder:text-slate-400; }
+.header-dark .h-10.bg-white:focus-within { @apply bg-white border-white; }

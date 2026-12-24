@@ -32,7 +32,7 @@ export default defineConfig({
         scope: '/',
         display: 'standalone',
         orientation: 'portrait',
-        theme_color: '#f8fafc',
+        theme_color: '#0f172a',
         background_color: '#f8fafc',
         icons: [
           { src: '/manifest-icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },

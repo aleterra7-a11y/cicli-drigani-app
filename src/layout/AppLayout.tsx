@@ -123,31 +123,32 @@ const AppLayout: React.FC = () => {
   };
 
   return (
-    <div className="min-h-[100dvh] bg-slate-50 text-slate-900 pb-[calc(env(safe-area-inset-bottom)+5rem)] sm:pb-10">
+    <div className="min-h-[100dvh] bg-slate-100 text-slate-900 pb-[calc(env(safe-area-inset-bottom)+5rem)] sm:pb-10">
+      <div className="sticky top-0 z-40 bg-slate-900 pt-safe mb-5">
       {role === 'admin' && maintenance.on && (
-        <div className="bg-amber-500 text-slate-950 px-4 py-2 text-xs font-bold flex items-center justify-between gap-3 pt-safe">
+        <div className="bg-amber-500 text-slate-950 px-4 py-2 text-xs font-bold flex items-center justify-between gap-3">
           <span>MANUTENZIONE ATTIVA: gli altri utenti vedono la schermata di blocco.</span>
           <button onClick={() => toggleMaintenance(false)} className="px-3 py-1 bg-slate-950 text-white rounded-lg uppercase">Riattiva</button>
         </div>
       )}
 
       {needRefresh && (
-        <div className="bg-slate-900 text-white px-4 py-2.5 text-sm flex items-center justify-between gap-3">
+        <div className="bg-[#073b4c] text-white px-4 py-2.5 text-sm flex items-center justify-between gap-3">
           <span className="font-semibold">È disponibile una nuova versione dell'app.</span>
           <button onClick={() => updateServiceWorker(true)} className="px-3 py-1.5 bg-white text-slate-900 rounded-lg text-xs font-black uppercase">Aggiorna</button>
         </div>
       )}
 
-      <header className="sticky top-0 z-40 bg-slate-50/90 backdrop-blur-md border-b border-slate-200 mb-5 pt-safe">
+      <header className="header-dark bg-slate-900 text-white">
         <div className="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2 min-w-0">
             {!isHome && (
-              <button onClick={() => navigate(-1)} className="p-2 -ml-1 rounded-xl bg-white border border-slate-200 shadow-sm" aria-label="Indietro">
+              <button onClick={() => navigate(-1)} className="p-2 -ml-1 rounded-xl header-btn" aria-label="Indietro">
                 <ArrowLeftIcon className="w-5 h-5" />
               </button>
             )}
             <NavLink to="/" className="flex items-center gap-2.5 min-w-0">
-              <span className="bg-slate-900 text-white p-1.5 rounded-lg shadow-sm shrink-0"><BoxIcon className="w-6 h-6" /></span>
+              <span className="bg-white text-slate-900 p-1.5 rounded-lg shadow-sm shrink-0"><BoxIcon className="w-6 h-6" /></span>
               <span className="text-lg font-black tracking-tight uppercase truncate">Cicli Drigani</span>
             </NavLink>
           </div>
@@ -164,12 +165,12 @@ const AppLayout: React.FC = () => {
             <div className="relative" ref={bellRef}>
               <button
                 onClick={() => { setPanelOpen((o) => !o); resetUnread(); }}
-                className="p-2 rounded-xl text-slate-600 bg-white hover:bg-slate-50 border border-slate-200 shadow-sm relative"
+                className="p-2 rounded-xl header-btn relative"
                 aria-label="Attività recenti"
               >
                 <BellIcon className="w-5 h-5" />
                 {unreadCount > 0 && (
-                  <span className="absolute -top-1 -right-1 flex h-4 min-w-4 px-1 items-center justify-center rounded-full bg-red-500 text-white text-[10px] font-bold ring-2 ring-white">
+                  <span className="absolute -top-1 -right-1 flex h-4 min-w-4 px-1 items-center justify-center rounded-full bg-red-500 text-white text-[10px] font-bold ring-2 ring-slate-900">
                     {unreadCount > 9 ? '9+' : unreadCount}
                   </span>
                 )}
@@ -180,15 +181,15 @@ const AppLayout: React.FC = () => {
               )}
             </div>
             <div className="relative hidden sm:block" ref={menuRef}>
-              <button onClick={() => setMenuOpen((o) => !o)} className="px-2.5 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 shadow-sm flex items-center gap-1.5" aria-label="Menu utente"
+              <button onClick={() => setMenuOpen((o) => !o)} className="px-2.5 py-2 rounded-xl header-btn flex items-center gap-1.5" aria-label="Menu utente"
                 title={`${onlineUsers.length || 1} online`}>
-                <UserIcon className="w-5 h-5 text-slate-600" />
-                <span className="flex items-center gap-1 bg-emerald-50 text-emerald-800 border border-emerald-200 px-1.5 py-0.5 rounded-full text-[10px] font-black">
+                <UserIcon className="w-5 h-5" />
+                <span className="flex items-center gap-1 bg-emerald-400/15 text-emerald-300 border border-emerald-400/30 px-1.5 py-0.5 rounded-full text-[10px] font-black">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />{onlineUsers.length || 1}
                 </span>
               </button>
               {menuOpen && (
-                <div className="absolute top-full right-0 mt-2 w-64 bg-white border border-slate-200 py-2 rounded-xl shadow-xl z-50">
+                <div className="absolute top-full right-0 mt-2 w-64 bg-white text-slate-900 border border-slate-200 py-2 rounded-xl shadow-xl z-50">
                   <div className="px-4 py-2 border-b border-slate-100 mb-1">
                     <p className="font-bold text-sm truncate">{displayName}</p>
                     <p className="text-[11px] text-slate-400 truncate">{user?.email} · {role ? ROLE_LABELS[role] : ''}</p>
@@ -216,13 +217,14 @@ const AppLayout: React.FC = () => {
             {[...PRIMARY_TABS, ...MORE_LINKS.slice(0, 4)].map((t) => (
               <NavLink key={t.to} to={t.to} end={'end' in t ? !!(t as any).end : false}
                 className={({ isActive }) => `px-3 py-1.5 rounded-lg text-xs font-black uppercase tracking-wider whitespace-nowrap transition-colors ${
-                  isActive ? 'bg-slate-900 text-white' : 'text-slate-500 hover:bg-white hover:text-slate-900'}`}>
+                  isActive ? 'bg-white text-slate-900' : 'text-slate-400 hover:bg-white/10 hover:text-white'}`}>
                 {t.label}
               </NavLink>
             ))}
           </div>
         </nav>
       </header>
+      </div>
 
       <main className="px-4 max-w-7xl mx-auto">
         <Suspense fallback={<div className="py-6"><Skeleton count={3} type="card" /></div>}>
@@ -235,12 +237,12 @@ const AppLayout: React.FC = () => {
         <div className="grid grid-cols-5">
           {PRIMARY_TABS.map((t) => (
             <NavLink key={t.to} to={t.to} end={t.end}
-              className={({ isActive }) => `flex flex-col items-center gap-0.5 py-2 text-[10px] font-bold ${isActive ? 'text-slate-900' : 'text-slate-400'}`}>
+              className={({ isActive }) => `relative flex flex-col items-center gap-0.5 py-2 text-[10px] font-bold ${isActive ? 'text-[#073b4c] before:absolute before:top-0 before:inset-x-[30%] before:h-[3px] before:rounded-b before:bg-[#073b4c]' : 'text-slate-400'}`}>
               <t.icon className="w-6 h-6" />
               {t.label}
             </NavLink>
           ))}
-          <button onClick={() => setMoreOpen(true)} className={`flex flex-col items-center gap-0.5 py-2 text-[10px] font-bold ${moreOpen ? 'text-slate-900' : 'text-slate-400'}`}>
+          <button onClick={() => setMoreOpen(true)} className={`flex flex-col items-center gap-0.5 py-2 text-[10px] font-bold ${moreOpen ? 'text-[#073b4c]' : 'text-slate-400'}`}>
             <MoreIcon className="w-6 h-6" />
             Altro
           </button>

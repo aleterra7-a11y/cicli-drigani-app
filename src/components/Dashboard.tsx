@@ -130,32 +130,14 @@ const NavActionCard = React.memo(({
   variant?: 'incoming' | 'outgoing' | 'inventory' | 'assembly',
   fullWidth?: boolean
 }) => {
-  const styles = {
-    incoming: {
-      card: 'bg-white border-slate-200',
-      title: 'text-slate-900',
-      iconContainer: 'bg-slate-900 border-slate-900 text-white',
-      button: 'bg-slate-900 hover:bg-black',
-    },
-    outgoing: {
-      card: 'bg-white border-slate-200',
-      title: 'text-slate-900',
-      iconContainer: 'bg-[#073b4c] border-[#073b4c] text-white',
-      button: 'bg-[#073b4c] hover:bg-[#052d3a]',
-    },
-    inventory: {
-      card: 'bg-zinc-100 border-zinc-300 shadow-inner',
-      title: 'text-slate-900',
-      iconContainer: 'bg-white border-zinc-200 text-zinc-700',
-      button: 'bg-zinc-700 hover:bg-zinc-600',
-    },
-    assembly: {
-      card: 'bg-[#073b4c]/85 backdrop-blur-sm border-[#0a4a5e]/50',
-      title: 'text-white',
-      iconContainer: 'bg-[#115e59]/40 border-[#115e59]/50 text-cyan-100',
-      button: 'bg-[#155e75] hover:bg-[#164e63]',
-    }
+  // Un solo colore per le azioni (petrolio); i colori forti restano solo per gli stati
+  const base = {
+    card: 'bg-white border-slate-200',
+    title: 'text-slate-900',
+    iconContainer: 'bg-[#e6f0f2] border-[#cfe0e4] text-[#073b4c]',
+    button: 'bg-[#073b4c] hover:bg-[#052d3a]',
   };
+  const styles = { incoming: base, outgoing: base, inventory: base, assembly: base };
 
   const currentStyle = styles[variant];
   
@@ -628,11 +610,11 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate, logs, goodsItems, inv
         <motion.div 
           initial={{ opacity: 0, scale: 0.95 }}
           animate={{ opacity: 1, scale: 1 }}
-          className="bg-indigo-600/95 text-white py-1.5 px-3 rounded-xl shadow-md flex items-center gap-2 border border-indigo-500"
+          className="bg-white text-slate-700 py-2 px-3 rounded-xl shadow-sm flex items-center gap-2 border border-slate-200"
         >
-          <SparklesIcon className="w-3.5 h-3.5 text-indigo-200 shrink-0" />
+          <SparklesIcon className="w-3.5 h-3.5 text-[#073b4c] shrink-0" />
           <p className="text-[11px] font-medium leading-tight">
-            <span className="font-extrabold text-indigo-200">Gemini:</span> "{aiSummary.trim()}"
+            <span className="font-extrabold text-[#073b4c]">Gemini:</span> "{aiSummary.trim()}"
           </p>
         </motion.div>
       )}
