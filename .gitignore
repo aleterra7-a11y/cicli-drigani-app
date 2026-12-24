@@ -7,6 +7,7 @@ dist
 firebase-debug.log*
 utenti.json
 .installazione
+.installazione-cloudflare
 *-firebase-adminsdk-*.json
 .firebaserc
 

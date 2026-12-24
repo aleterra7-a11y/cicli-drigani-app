@@ -10,7 +10,7 @@
 # La 3.0 non viene mai modificata: dal vecchio progetto si LEGGE soltanto.
 
 cd "$(dirname "$0")" || exit 1
-STATE=".installazione"
+STATE=".installazione-cloudflare"
 mkdir -p "$STATE"
 NEW_PROJECT="cicli-drigani-gestionale"
 OLD_PROJECT="magazzino-ciclii-drigani"

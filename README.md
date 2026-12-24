@@ -57,7 +57,7 @@ Lo script si ferma solo dove serve te:
 7. copia dati, utenti e foto dalla 3.0 (che viene solo letta). Con il `base64_signer_key` del vecchio
    progetto gli utenti mantengono la password.
 
-Se si interrompe, rilancialo: riparte dal punto in cui si era fermato (`.installazione/` tiene traccia).
+Se si interrompe, rilancialo: riparte dal punto in cui si era fermato (`.installazione-cloudflare/` tiene traccia).
 
 - `bash installa.sh ricopia` → ricopia dalla 3.0 solo ciò che è cambiato (es. il giorno del passaggio)
 - `bash installa.sh aggiorna` → pubblica una nuova versione dell'app
