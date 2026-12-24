@@ -140,7 +140,8 @@ const AppLayout: React.FC = () => {
       )}
 
       <header className="header-dark bg-slate-900 text-white">
-        <div className="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
+        {/* relative: la ricerca aperta e i pannelli si posizionano su questa riga, non sulla zona dell'orologio */}
+        <div className="relative max-w-7xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2 min-w-0">
             {!isHome && (
               <button onClick={() => navigate(-1)} className="p-2 -ml-1 rounded-xl header-btn" aria-label="Indietro">
