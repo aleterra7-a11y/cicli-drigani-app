@@ -1,13 +1,33 @@
 
 import React, { useState, useRef, useEffect } from 'react';
 import { GoodsItem, GoodsType, Photo, Document } from '../lib/types';
-import { CameraIcon, UploadFileIcon, CloseIcon, TrashIcon, DocumentTextIcon, FilePdfIcon, FileWordIcon, CheckCircleIcon, ExclamationTriangleIcon } from './Icons';
+import { CameraIcon, UploadFileIcon, CloseIcon, TrashIcon, DocumentTextIcon, FilePdfIcon, FileWordIcon, CheckCircleIcon, ExclamationTriangleIcon, UserIcon } from './Icons';
 import CameraCapture from './CameraCapture';
 import Modal from './Modal';
 import { fileToDataUrl, createThumbnail } from '../utils/file';
 import { useToast } from '../contexts/ToastContext';
 import { detectCarrier, CARRIERS, generateCarrierUrl } from '../utils/tracking';
 import DocumentPreviewModal from './DocumentPreviewModal';
+
+const parseDateSafe = (dateVal: any): Date | null => {
+  if (!dateVal) return null;
+  if (dateVal instanceof Date) return isNaN(dateVal.getTime()) ? null : dateVal;
+  if (typeof dateVal.toDate === 'function') {
+    const d = dateVal.toDate();
+    return isNaN(d.getTime()) ? null : d;
+  }
+  if (typeof dateVal === 'object' && typeof dateVal.seconds === 'number') {
+    const d = new Date(dateVal.seconds * 1000);
+    return isNaN(d.getTime()) ? null : d;
+  }
+  const d = new Date(dateVal);
+  return isNaN(d.getTime()) ? null : d;
+};
+
+const toDateInputString = (dateVal: any): string => {
+  const d = parseDateSafe(dateVal);
+  return d ? d.toISOString().split('T')[0] : '';
+};
 
 interface GoodsItemEditorProps {
   item: GoodsItem;
@@ -31,15 +51,33 @@ interface GoodsItemEditorProps {
   onCancel: () => void;
   onDelete: (itemId: string) => void;
   isSaving: boolean;
+  onNavigatePrev?: () => void;
+  onNavigateNext?: () => void;
+  canNavigatePrev?: boolean;
+  canNavigateNext?: boolean;
+  prevLabel?: string;
+  nextLabel?: string;
 }
 
-const GoodsItemEditor: React.FC<GoodsItemEditorProps> = ({ item, onSave, onCancel, onDelete, isSaving }) => {
+const GoodsItemEditor: React.FC<GoodsItemEditorProps> = ({
+  item,
+  onSave,
+  onCancel,
+  onDelete,
+  isSaving,
+  onNavigatePrev,
+  onNavigateNext,
+  canNavigatePrev = false,
+  canNavigateNext = false,
+  prevLabel,
+  nextLabel,
+}) => {
   const [party, setParty] = useState<string>(item.party || '');
   const [photos, setPhotos] = useState<Photo[]>(item.photos || []);
   const [notes, setNotes] = useState<string>(item.notes || '');
   const [quantity, setQuantity] = useState<string>(item.quantity?.toString() ?? ''); 
   const [trackingInfo, setTrackingInfo] = useState<string>(item.trackingInfo || '');
-  const [deliveryDeadline, setDeliveryDeadline] = useState<string>(item.deliveryDeadline ? new Date(item.deliveryDeadline).toISOString().split('T')[0] : '');
+  const [deliveryDeadline, setDeliveryDeadline] = useState<string>(() => toDateInputString(item.deliveryDeadline));
   const [isComplete, setIsComplete] = useState<boolean>(item.isComplete ?? true);
   const [isBoxed, setIsBoxed] = useState<boolean>(item.isBoxed ?? false);
   const [isCourierBooked, setIsCourierBooked] = useState<boolean>(item.isCourierBooked ?? false);
@@ -57,6 +95,7 @@ const GoodsItemEditor: React.FC<GoodsItemEditorProps> = ({ item, onSave, onCance
   const [hasChanges, setHasChanges] = useState(false);
   const [showConfirmDeleteModal, setShowConfirmDeleteModal] = useState(false);
   const [photoToDeleteIndex, setPhotoToDeleteIndex] = useState<number | null>(null);
+  const [pendingNavDirection, setPendingNavDirection] = useState<'prev' | 'next' | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
   
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -77,20 +116,22 @@ const GoodsItemEditor: React.FC<GoodsItemEditorProps> = ({ item, onSave, onCance
 
   useEffect(() => {
     const currentPhotos = item.photos || [];
-    const photosChanged = JSON.stringify(photos.map(p => ({ src: p.src, quickNotes: p.quickNotes || '' }))) !== 
-                          JSON.stringify(currentPhotos.map(p => ({ src: p.src, quickNotes: p.quickNotes || '' })));
+    const photosChanged =
+      photos.length !== currentPhotos.length ||
+      photos.some((p, i) => p.src !== currentPhotos[i].src || (p.quickNotes || '') !== (currentPhotos[i].quickNotes || ''));
     const currentNotes = item.notes || '';
     const notesChanged = notes !== currentNotes;
     const quantityChanged = (item.quantity?.toString() ?? '') !== quantity;
     const trackingChanged = trackingInfo !== (item.trackingInfo || '');
     const currentDocs = item.documents || [];
-    const documentsChanged = JSON.stringify(keptDocuments.map(d => ({ name: d.name, url: d.url, type: d.type }))) !== 
-                             JSON.stringify(currentDocs.map(d => ({ name: d.name, url: d.url, type: d.type }))) || 
-                             newDocumentFiles.length > 0;
+    const documentsChanged =
+      newDocumentFiles.length > 0 ||
+      keptDocuments.length !== currentDocs.length ||
+      keptDocuments.some((d, i) => d.name !== currentDocs[i].name || d.url !== currentDocs[i].url || d.type !== currentDocs[i].type);
     const partyChanged = party.trim() !== item.party;
     const completionChanged = isComplete !== (item.isComplete ?? true);
     
-    const initialDeadline = item.deliveryDeadline ? new Date(item.deliveryDeadline).toISOString().split('T')[0] : '';
+    const initialDeadline = toDateInputString(item.deliveryDeadline);
     const deadlineChanged = deliveryDeadline !== initialDeadline;
     const boxedChanged = isBoxed !== (item.isBoxed ?? false);
     const courierBookedChanged = isCourierBooked !== (item.isCourierBooked ?? false);
@@ -205,6 +246,26 @@ const GoodsItemEditor: React.FC<GoodsItemEditorProps> = ({ item, onSave, onCance
     return <DocumentTextIcon className="w-6 h-6 text-slate-500 flex-shrink-0" />;
   };
 
+  const handleRequestNavigate = (direction: 'prev' | 'next') => {
+    if (direction === 'prev' && (!canNavigatePrev || !onNavigatePrev)) return;
+    if (direction === 'next' && (!canNavigateNext || !onNavigateNext)) return;
+    if (hasChanges) {
+      setPendingNavDirection(direction);
+      return;
+    }
+    if (direction === 'prev') onNavigatePrev?.();
+    else onNavigateNext?.();
+  };
+
+  const confirmDiscardAndNavigate = () => {
+    const dir = pendingNavDirection;
+    setPendingNavDirection(null);
+    if (dir === 'prev') onNavigatePrev?.();
+    else if (dir === 'next') onNavigateNext?.();
+  };
+
+  const hasNavigationControls = Boolean(onNavigatePrev || onNavigateNext);
+
   return (
     <>
       {isCameraOpen && <CameraCapture onConfirm={handlePhotosConfirmed} onClose={() => setIsCameraOpen(false)} />}
@@ -247,15 +308,59 @@ const GoodsItemEditor: React.FC<GoodsItemEditorProps> = ({ item, onSave, onCance
         </Modal>
       )}
 
+      {pendingNavDirection !== null && (
+        <Modal title="Modifiche non salvate" onClose={() => setPendingNavDirection(null)} zIndex={60}>
+          <div className="p-6 text-center">
+            <p className="text-slate-700 mb-6 font-medium">Hai modifiche non salvate su questa registrazione. Vuoi scartarle e passare all'altra?</p>
+            <div className="flex justify-center gap-3">
+              <button onClick={() => setPendingNavDirection(null)} className="btn-secondary">Rimani qui</button>
+              <button onClick={confirmDiscardAndNavigate} className="px-5 py-2 rounded-xl text-sm font-semibold text-white bg-slate-900 hover:bg-slate-800 shadow-sm cursor-pointer">
+                Scarta e cambia
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
+
       <div className="p-6 space-y-6">
-        {item.registrationNumber !== undefined && (
-          <div className="flex items-center justify-between text-xs text-slate-500 bg-slate-100/80 border border-slate-200/80 px-3 py-1.5 rounded-lg">
-            <span className="font-medium text-slate-500">
+        {(item.registrationNumber !== undefined || hasNavigationControls) && (
+          <div className="flex items-center justify-between gap-2 text-xs text-slate-500 bg-slate-100/80 border border-slate-200/80 px-3 py-1.5 rounded-xl">
+            <span className="font-medium text-slate-500 truncate">
               N° Registrazione:
             </span>
-            <span className="font-mono font-bold text-slate-700 bg-white px-2 py-0.5 rounded border border-slate-200 text-[11px]">
-              N° {item.registrationNumber}
-            </span>
+            <div className="flex items-center gap-1.5 shrink-0">
+              {hasNavigationControls && (
+                <button
+                  type="button"
+                  onClick={() => handleRequestNavigate('prev')}
+                  disabled={!canNavigatePrev || isSaving}
+                  className="w-8 h-8 flex items-center justify-center rounded-lg bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 hover:border-slate-300 active:scale-95 disabled:opacity-30 disabled:cursor-not-allowed transition-all shadow-2xs cursor-pointer"
+                  title={prevLabel ? `Precedente (${prevLabel})` : 'Registrazione precedente'}
+                  aria-label="Registrazione precedente"
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
+                  </svg>
+                </button>
+              )}
+              <span className="font-mono font-bold text-slate-700 bg-white px-2.5 py-1 rounded-lg border border-slate-200 text-[11px] min-w-[64px] text-center">
+                {item.registrationNumber !== undefined ? `N° ${item.registrationNumber}` : `#${item.id.slice(-4).toUpperCase()}`}
+              </span>
+              {hasNavigationControls && (
+                <button
+                  type="button"
+                  onClick={() => handleRequestNavigate('next')}
+                  disabled={!canNavigateNext || isSaving}
+                  className="w-8 h-8 flex items-center justify-center rounded-lg bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 hover:border-slate-300 active:scale-95 disabled:opacity-30 disabled:cursor-not-allowed transition-all shadow-2xs cursor-pointer"
+                  title={nextLabel ? `Successiva (${nextLabel})` : 'Registrazione successiva'}
+                  aria-label="Registrazione successiva"
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+                  </svg>
+                </button>
+              )}
+            </div>
           </div>
         )}
 
@@ -270,7 +375,18 @@ const GoodsItemEditor: React.FC<GoodsItemEditorProps> = ({ item, onSave, onCance
               onChange={(e) => setParty(e.target.value)}
               className="mt-1 block w-full px-3 py-2 bg-white text-slate-900 border border-slate-300 rounded-lg shadow-sm focus:ring-2 focus:ring-slate-400 sm:text-base font-semibold"
             />
-          <p className="text-xs text-slate-500 mt-1">Registrato il: {new Date(item.createdAt).toLocaleString('it-IT')}</p>
+          <p className="text-xs text-slate-500 mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+            <span>Registrato il: {parseDateSafe(item.createdAt)?.toLocaleString('it-IT') || 'N/D'}</span>
+            {(item.createdByName || item.createdBy) && (
+              <>
+                <span className="text-slate-300">•</span>
+                <span className="inline-flex items-center gap-1 font-semibold text-slate-700">
+                  <UserIcon className="w-3.5 h-3.5 text-slate-400" />
+                  <span>{item.createdByName || item.createdBy.split('@')[0]}</span>
+                </span>
+              </>
+            )}
+          </p>
         </div>
 
         {item.type === GoodsType.OUTGOING && (

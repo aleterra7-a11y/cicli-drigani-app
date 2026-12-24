@@ -32,6 +32,20 @@ export const EditorsProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [assembly, setAssembly] = useState<AssemblyItem | null | undefined>(undefined);
   const [saving, setSaving] = useState(false);
 
+  // Navigazione avanti/indietro tra le registrazioni dello stesso tipo, in ordine di numero
+  const siblings = useMemo(() => {
+    if (!goodsItem) return [];
+    return goods.filter((g) => g.type === goodsItem.type).sort((a, b) => {
+      const ra = a.registrationNumber ?? -1;
+      const rb = b.registrationNumber ?? -1;
+      return ra !== rb ? ra - rb : (a.createdAt || '').localeCompare(b.createdAt || '');
+    });
+  }, [goods, goodsItem]);
+  const editIndex = goodsItem ? siblings.findIndex((g) => g.id === goodsItem.id) : -1;
+  const prevItem = editIndex > 0 ? siblings[editIndex - 1] : null;
+  const nextItem = editIndex !== -1 && editIndex < siblings.length - 1 ? siblings[editIndex + 1] : null;
+  const navLabel = (g: GoodsItem | null) => (g ? (g.registrationNumber !== undefined ? `N° ${g.registrationNumber}` : g.party) : undefined);
+
   const deleteGoods = useCallback(async (item: GoodsItem) => {
     try {
       await ops.deleteGoods(actor, item);
@@ -60,6 +74,13 @@ export const EditorsProvider: React.FC<{ children: React.ReactNode }> = ({ child
         {goodsItem && (
           <Modal title="Modifica Registrazione" onClose={() => setGoodsItem(null)}>
             <GoodsItemEditor
+              key={goodsItem.id}
+              canNavigatePrev={Boolean(prevItem)}
+              canNavigateNext={Boolean(nextItem)}
+              prevLabel={navLabel(prevItem)}
+              nextLabel={navLabel(nextItem)}
+              onNavigatePrev={() => prevItem && setGoodsItem(prevItem)}
+              onNavigateNext={() => nextItem && setGoodsItem(nextItem)}
               item={goods.find((g) => g.id === goodsItem.id) || goodsItem}
               isSaving={saving}
               onCancel={() => setGoodsItem(null)}

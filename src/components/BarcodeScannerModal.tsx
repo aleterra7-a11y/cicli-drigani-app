@@ -29,6 +29,8 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
   const videoRef = useRef<HTMLVideoElement>(null);
   const codeReaderRef = useRef<BrowserMultiFormatReader | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const hasScannedRef = useRef(false);
+  const selectedCameraIdRef = useRef('');
 
   // Audio feedback with Web Audio API
   const playScanBeep = useCallback(() => {
@@ -53,7 +55,8 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
   }, []);
 
   const handleSuccessfulScan = useCallback((code: string) => {
-    if (hasScanned) return;
+    if (hasScannedRef.current) return;
+    hasScannedRef.current = true;
     setHasScanned(true);
 
     // Haptic feedback on mobile
@@ -77,7 +80,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
 
     onScan(code.trim());
     onClose();
-  }, [hasScanned, onClose, onScan, playScanBeep]);
+  }, [onClose, onScan, playScanBeep]);
 
   // Check and setup torch capability
   const checkTorchCapability = useCallback(() => {
@@ -104,6 +107,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
     if (!videoRef.current) return;
     setError(null);
     setIsStarting(true);
+    hasScannedRef.current = false;
     setHasScanned(false);
 
     try {
@@ -133,20 +137,23 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
       }
 
       // Pick best camera (rear / environment facing)
-      let targetDeviceId = cameraId || selectedCameraId;
+      let targetDeviceId = cameraId || selectedCameraIdRef.current;
       if (!targetDeviceId && deviceList.length > 0) {
         const backCamera = deviceList.find(d =>
           /back|rear|environment|posteriore|dietro/i.test(d.label)
         ) || deviceList[deviceList.length - 1];
         targetDeviceId = backCamera.deviceId;
+        selectedCameraIdRef.current = targetDeviceId;
         setSelectedCameraId(targetDeviceId);
+      } else if (cameraId) {
+        selectedCameraIdRef.current = cameraId;
       }
 
       // Start continuous decoding on the video element
       await reader.decodeFromVideoDevice(
         targetDeviceId || null,
         videoRef.current,
-        (result, err) => {
+        (result) => {
           if (result) {
             const text = result.getText();
             if (text && text.trim()) {
@@ -172,7 +179,7 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
     } finally {
       setIsStarting(false);
     }
-  }, [checkTorchCapability, handleSuccessfulScan, selectedCameraId]);
+  }, [checkTorchCapability, handleSuccessfulScan]);
 
   // Flashlight / torch toggle
   const toggleTorch = async () => {

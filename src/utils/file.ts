@@ -13,7 +13,7 @@ export const fileToDataUrl = (file: File): Promise<string> => {
     });
 };
 
-export const createThumbnail = (dataUrl: string, maxWidth: number, maxHeight: number): Promise<string> => {
+export const createThumbnail = (dataUrl: string, maxWidth: number, maxHeight: number, quality = 0.7): Promise<string> => {
     return new Promise((resolve, reject) => {
         const img = new Image();
         img.src = dataUrl;
@@ -41,7 +41,7 @@ export const createThumbnail = (dataUrl: string, maxWidth: number, maxHeight: nu
             }
             ctx.drawImage(img, 0, 0, width, height);
             // Use a lower quality JPEG for thumbnails to reduce file size
-            resolve(canvas.toDataURL('image/jpeg', 0.7));
+            resolve(canvas.toDataURL('image/jpeg', quality));
         };
         img.onerror = (error) => {
             console.error("Failed to load image for thumbnail creation.", error);

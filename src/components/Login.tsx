@@ -31,6 +31,7 @@ const Login: React.FC<{ maintenance?: boolean }> = ({ maintenance }) => {
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
   const [busy, setBusy] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -75,13 +76,18 @@ const Login: React.FC<{ maintenance?: boolean }> = ({ maintenance }) => {
         <form onSubmit={submit} className="space-y-4">
           <div>
             <label className="block text-xs font-bold text-slate-500 uppercase mb-1" htmlFor="email">Email</label>
-            <input id="email" type="email" autoComplete="username" inputMode="email" className="input-modern"
+            <input id="email" type="email" autoComplete="username" inputMode="email" autoCapitalize="none" autoCorrect="off" spellCheck={false} className="input-modern"
               value={email} onChange={(e) => setEmail(e.target.value)} />
           </div>
           <div>
             <label className="block text-xs font-bold text-slate-500 uppercase mb-1" htmlFor="password">Password</label>
-            <input id="password" type="password" autoComplete="current-password" className="input-modern"
-              value={password} onChange={(e) => setPassword(e.target.value)} />
+            <div className="relative">
+              <input id="password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" autoCapitalize="none" autoCorrect="off" spellCheck={false} className="input-modern pr-16"
+                value={password} onChange={(e) => setPassword(e.target.value)} />
+              <button type="button" onClick={() => setShowPassword((v) => !v)} className="absolute inset-y-0 right-0 px-3 text-xs font-bold text-slate-500 hover:text-slate-800">
+                {showPassword ? 'Nascondi' : 'Mostra'}
+              </button>
+            </div>
           </div>
           {error && <p className="text-sm font-semibold text-rose-600">{error}</p>}
           {info && <p className="text-sm font-semibold text-emerald-700">{info}</p>}

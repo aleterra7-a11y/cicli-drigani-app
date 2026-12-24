@@ -1,12 +1,20 @@
 #!/bin/bash
-# Installazione guidata di Cicli Drigani 4.0 su un nuovo progetto Firebase.
-# Uso, dal Terminale del Mac:   cd ~/Downloads/cicli-drigani-app && bash installa.sh
+# Installazione guidata di Cicli Drigani 4.0 — gratis su Cloudflare + Firebase (piano Spark).
+#
+# Uso, dal Terminale del Mac:
+#   cd ~/Downloads/cicli-drigani-app && bash installa.sh            → installazione completa
+#   bash installa.sh ricopia                                         → ricopia i dati dalla 3.0 (solo ciò che è cambiato)
+#   bash installa.sh aggiorna                                        → pubblica una nuova versione dell'app
+#
 # Si può rilanciare quando vuoi: i passaggi già fatti vengono saltati.
+# La 3.0 non viene mai modificata: dal vecchio progetto si LEGGE soltanto.
 
 cd "$(dirname "$0")" || exit 1
-FB="npx --no-install firebase"
 STATE=".installazione"
 mkdir -p "$STATE"
+NEW_PROJECT="cicli-drigani-gestionale"
+OLD_PROJECT="magazzino-ciclii-drigani"
+WR="npx --no-install wrangler"
 
 blu()   { printf "\n\033[1;34m▶ %s\033[0m\n" "$1"; }
 ok()    { printf "\033[0;32m✔ %s\033[0m\n" "$1"; }
@@ -17,167 +25,156 @@ segna() { touch "$STATE/$1"; }
 pausa() { printf "\n"; read -r -p "   Quando hai fatto, premi Invio per continuare… " _; }
 pulisci_percorso() { local p="$1"; p="${p%\"}"; p="${p#\"}"; p="${p%\'}"; p="${p#\'}"; p="${p//\\ / }"; p="${p%"${p##*[![:space:]]}"}"; echo "$p"; }
 
+# Cerca la chiave di servizio di un progetto in Download, altrimenti la chiede
+trova_chiave() {
+  local project="$1" label="$2" file
+  file=$(ls -t "$HOME/Downloads/$project"-firebase-adminsdk-*.json 2>/dev/null | head -1)
+  if [ -n "$file" ]; then echo "$file"; return; fi
+  {
+    echo ""
+    echo "   Serve la chiave di servizio del progetto $label ($project):"
+    echo "   1. Apri (con garanzieciclidrigani@gmail.com):"
+    echo "      https://console.firebase.google.com/project/$project/settings/serviceaccounts/adminsdk"
+    echo "   2. Premi \"Genera nuova chiave privata\" → Genera chiave: il file finisce in Download."
+    echo "   La chiave resta solo sul tuo Mac: non inviarla a nessuno."
+  } >&2
+  while true; do
+    read -r -p "   Quando è scaricata premi Invio (oppure trascina qui il file e premi Invio): " file
+    file=$(pulisci_percorso "$file")
+    [ -z "$file" ] && file=$(ls -t "$HOME/Downloads/$project"-firebase-adminsdk-*.json 2>/dev/null | head -1)
+    if [ -n "$file" ] && [ -f "$file" ] && grep -q "\"project_id\": *\"$project\"" "$file"; then echo "$file"; return; fi
+    avviso "Non trovo una chiave valida del progetto $project, riprova." >&2
+  done
+}
+
+APP_URL=$(cat "$STATE/app-url" 2>/dev/null)
+
+pubblica() {
+  blu "Pubblicazione dell'app su Cloudflare"
+  npm run build || errore "Compilazione non riuscita."
+  local out
+  out=$($WR deploy 2>&1 | tee /dev/stderr) || errore "Pubblicazione non riuscita."
+  local url
+  url=$(echo "$out" | grep -oE 'https://[a-zA-Z0-9.-]+\.workers\.dev' | head -1)
+  [ -n "$url" ] && APP_URL="$url" && echo "$APP_URL" > "$STATE/app-url"
+  ok "App online: $APP_URL"
+}
+
+ricopia() {
+  blu "Copia dei dati dalla 3.0 (la 3.0 viene solo letta)"
+  OLD_KEY=$(trova_chiave "$OLD_PROJECT" "VECCHIO (la 3.0)")
+  NEW_KEY=$(cat "$STATE/new-key")
+  [ -f "$NEW_KEY" ] || NEW_KEY=$(trova_chiave "$NEW_PROJECT" "NUOVO")
+  HASH_ARGS=()
+  if [ -f "$STATE/hash-key" ]; then
+    HASH_ARGS=(--hash-key "$(cat "$STATE/hash-key")")
+  else
+    echo ""
+    echo "   Facoltativo: per far tenere a tutti la PASSWORD attuale serve un codice della 3.0."
+    echo "   Apri https://console.firebase.google.com/project/$OLD_PROJECT/authentication/users"
+    echo "   → menu ⋮ in alto a destra nella tabella utenti → \"Parametri hash della password\""
+    echo "   → copia il valore di base64_signer_key."
+    read -r -p "   Incollalo qui (o premi Invio per saltare: ognuno reimposterà la password con un link): " HK
+    if [ -n "$HK" ]; then echo "$HK" > "$STATE/hash-key"; chmod 600 "$STATE/hash-key"; HASH_ARGS=(--hash-key "$HK"); fi
+  fi
+  node scripts/migrate.mjs --from-key "$OLD_KEY" --to-key "$NEW_KEY" \
+    --app-url "$APP_URL" --import-token "$(cat "$STATE/import-token")" \
+    --admins "$(cat "$STATE/admins")" --default-role magazzino "${HASH_ARGS[@]}" \
+    || errore "Copia interrotta: rilancia \"bash installa.sh ricopia\", riprende da dove era."
+  segna migrazione
+  ok "Dati copiati"
+}
+
+case "$1" in
+  aggiorna) pubblica; exit 0 ;;
+  ricopia) [ -n "$APP_URL" ] || errore "Prima fai l'installazione completa (bash installa.sh)."; ricopia; exit 0 ;;
+esac
+
 # ---------------------------------------------------------------------------
-blu "1/9 · Controllo e installazione dei componenti"
+blu "1/7 · Controllo e installazione dei componenti"
 command -v node >/dev/null || errore "Node.js non è installato. Scaricalo da https://nodejs.org (versione LTS) e rilancia."
 NODE_MAJ=$(node -p "process.versions.node.split('.')[0]")
 [ "$NODE_MAJ" -ge 20 ] || errore "Serve Node.js 20 o successivo (hai la $(node -v)). Aggiorna da https://nodejs.org e rilancia."
 if ! fatto npm; then
   npm install --no-audit --no-fund || errore "Installazione dei componenti non riuscita."
-  npm --prefix functions install --no-audit --no-fund || errore "Installazione dei componenti del backend non riuscita."
   segna npm
 fi
 ok "Componenti pronti"
 
 # ---------------------------------------------------------------------------
-blu "2/9 · Account Google"
-DEFAULT_EMAIL="aleterra7@gmail.com"
-if [ -f "$STATE/account" ]; then
-  EMAIL=$(cat "$STATE/account")
+blu "2/7 · Chiave del nuovo progetto Firebase"
+if [ -f "$STATE/new-key" ] && [ -f "$(cat "$STATE/new-key")" ]; then
+  NEW_KEY=$(cat "$STATE/new-key")
 else
-  read -r -p "   Con quale account Google creo il progetto? [$DEFAULT_EMAIL] " EMAIL
-  EMAIL=${EMAIL:-$DEFAULT_EMAIL}
+  NEW_KEY=$(trova_chiave "$NEW_PROJECT" "NUOVO")
+  echo "$NEW_KEY" > "$STATE/new-key"
 fi
-if ! $FB login:list 2>/dev/null | grep -qi "$EMAIL"; then
-  echo "   Si apre il browser: accedi con $EMAIL e consenti l'accesso a Firebase."
-  if $FB login:list 2>/dev/null | grep -qi "@"; then $FB login:add "$EMAIL"; else $FB login; fi
-fi
-$FB login:list 2>/dev/null | grep -qi "$EMAIL" || errore "Accesso con $EMAIL non riuscito. Rilancia lo script."
-echo "$EMAIL" > "$STATE/account"
-FB="$FB --account $EMAIL"
-ok "Collegato come $EMAIL"
+ok "Chiave: $(basename "$NEW_KEY")"
 
 # ---------------------------------------------------------------------------
-blu "3/9 · Progetto Firebase"
-if [ -f .firebaserc ]; then
-  PROJECT=$(node -p "require('./.firebaserc').projects.default")
+blu "3/7 · Accesso a Cloudflare"
+if ! $WR whoami 2>/dev/null | grep -q "You are logged in"; then
+  echo "   Si apre il browser: accedi a Cloudflare (aleterra7@gmail.com) e premi \"Allow\"."
+  $WR login || errore "Accesso a Cloudflare non riuscito. Rilancia lo script."
+fi
+ok "Collegato a Cloudflare"
+
+# ---------------------------------------------------------------------------
+blu "4/7 · Pubblicazione dell'app"
+if ! fatto deploy || [ -z "$APP_URL" ]; then pubblica; segna deploy; else ok "Già online: $APP_URL"; fi
+
+# ---------------------------------------------------------------------------
+blu "5/7 · Chiavi segrete del server"
+if ! fatto secret-sa; then
+  $WR secret put GOOGLE_SERVICE_ACCOUNT < "$NEW_KEY" || errore "Chiave di servizio non salvata."
+  segna secret-sa
+fi
+if ! fatto secret-token; then
+  [ -f "$STATE/import-token" ] || { openssl rand -hex 24 > "$STATE/import-token"; chmod 600 "$STATE/import-token"; }
+  printf %s "$(cat "$STATE/import-token")" | $WR secret put MIGRATION_TOKEN || errore "Codice di migrazione non salvato."
+  segna secret-token
+fi
+if ! fatto secret-gemini; then
+  echo ""
+  echo "   Funzioni AI (riepilogo, lettura etichette e DDT, stima prezzi): serve una chiave Gemini gratuita."
+  echo "   Creala su https://aistudio.google.com/apikey (con garanzieciclidrigani@gmail.com) → \"Create API key\"."
+  read -r -s -p "   Incollala qui (non si vede mentre scrivi) oppure scrivi nessuna: " GK; echo ""
+  GK=${GK:-nessuna}
+  printf %s "$GK" | $WR secret put GEMINI_API_KEY || errore "Chiave Gemini non salvata."
+  segna secret-gemini
+fi
+ok "Chiavi salvate su Cloudflare (non sono nel codice)"
+
+# ---------------------------------------------------------------------------
+blu "6/7 · Configurazione del progetto Firebase"
+if ! fatto firebase-config; then
+  node scripts/configura-firebase.mjs --key "$NEW_KEY" --app-url "$APP_URL"
+  case $? in
+    0) segna firebase-config ;;
+    2) avviso "Sistema i punti segnalati qui sopra, poi rilancia lo script."; exit 1 ;;
+    *) errore "Configurazione non riuscita." ;;
+  esac
+fi
+ok "Firebase configurato"
+
+# ---------------------------------------------------------------------------
+blu "7/7 · Copia dei dati dalla 3.0"
+if [ ! -f "$STATE/admins" ]; then
+  read -r -p "   Chi sarà amministratore? (email separate da virgola) [garanzieciclidrigani@gmail.com]: " ADM
+  echo "${ADM:-garanzieciclidrigani@gmail.com}" > "$STATE/admins"
+fi
+if fatto migrazione; then
+  ok "Già copiati. Per aggiornarli: bash installa.sh ricopia"
 else
-  while true; do
-    read -r -p "   Nome (ID) del nuovo progetto [cicli-drigani-gestionale]: " PROJECT
-    PROJECT=${PROJECT:-cicli-drigani-gestionale}
-    echo "   Creo il progetto $PROJECT (circa un minuto)…"
-    if $FB projects:create "$PROJECT" --display-name "Cicli Drigani"; then break; fi
-    avviso "Non è stato possibile crearlo: spesso l'ID è già usato da qualcun altro. Provane un altro (es. cicli-drigani-2026)."
-  done
-  printf '{\n  "projects": {\n    "default": "%s"\n  }\n}\n' "$PROJECT" > .firebaserc
-fi
-$FB login:use "$EMAIL" >/dev/null 2>&1   # da ora questa cartella usa sempre questo account
-FB="$FB --project $PROJECT"
-CONSOLE="https://console.firebase.google.com/project/$PROJECT"
-ok "Progetto: $PROJECT"
-
-# ---------------------------------------------------------------------------
-blu "4/9 · Passaggi da fare nella Console Firebase (una volta sola)"
-if ! fatto console; then
-  cat <<EOF
-   Apri questi link con l'account $EMAIL:
-
-   a) Piano Blaze (serve per notifiche e file)
-      $CONSOLE/usage/details  →  "Esegui l'upgrade" / "Modify plan" → Blaze
-
-   b) Accesso con email e password
-      $CONSOLE/authentication/providers  →  Inizia → "Email/password" → Attiva → Salva
-
-   c) Database
-      $CONSOLE/firestore  →  Crea database → posizione "eur3 (Europe)" → modalità produzione
-
-   d) Spazio per foto e documenti
-      $CONSOLE/storage  →  Inizia → stessa posizione (Europa) → modalità produzione
-
-   e) Chiave per le notifiche
-      $CONSOLE/settings/cloudmessaging  →  in fondo "Certificati push web" → "Genera coppia di chiavi"
-      Copia la chiave che compare (inizia con B…): te la chiedo tra poco.
-EOF
-  pausa
-  segna console
-fi
-ok "Console configurata"
-
-# ---------------------------------------------------------------------------
-blu "5/9 · Configurazione dell'app"
-if ! fatto env; then
-  APP_ID=$($FB apps:list WEB --json 2>/dev/null | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{try{const r=JSON.parse(s).result||[];console.log((r[0]||{}).appId||'')}catch{console.log('')}})")
-  if [ -z "$APP_ID" ]; then
-    $FB apps:create WEB "Cicli Drigani" >/dev/null || errore "Creazione dell'app web non riuscita."
-    APP_ID=$($FB apps:list WEB --json | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const r=JSON.parse(s).result||[];console.log((r[0]||{}).appId||'')})")
-  fi
-  read -r -p "   Incolla la chiave delle notifiche (punto e) e premi Invio: " VAPID
-  VAPID=$(echo "$VAPID" | tr -d '[:space:]"')
-  $FB apps:sdkconfig WEB "$APP_ID" --json | node scripts/scrivi-env.mjs "$VAPID" || errore "Configurazione non riuscita."
-  segna env
-fi
-grep -q "^VITE_FIREBASE_VAPID_KEY=B" .env || avviso "Manca la chiave delle notifiche in .env: le notifiche non funzioneranno finché non la aggiungi."
-ok "File .env pronto"
-
-# ---------------------------------------------------------------------------
-blu "6/9 · Amministratori e chiave Gemini"
-if ! fatto params; then
-  read -r -p "   Email degli amministratori, separate da virgola [$EMAIL]: " ADMINS
-  ADMINS=${ADMINS:-$EMAIL}
-  printf 'ADMIN_EMAILS=%s\n' "$ADMINS" > functions/.env
-  echo "$ADMINS" > "$STATE/admins"
-  echo
-  echo "   Ora serve la chiave Gemini per le funzioni AI (riepilogo, lettura etichette e DDT)."
-  echo "   La trovi su https://aistudio.google.com/apikey (puoi usare la stessa dell'app attuale)."
-  echo "   Se non ce l'hai, scrivi: nessuna  (l'app funziona lo stesso, senza AI)."
-  $FB functions:secrets:set GEMINI_API_KEY || errore "Salvataggio della chiave non riuscito. Rilancia lo script."
-  segna params
-fi
-ok "Parametri salvati"
-
-# ---------------------------------------------------------------------------
-blu "7/9 · Pubblicazione di sito, database e regole di sicurezza"
-npm run build || errore "La compilazione dell'app non è riuscita."
-$FB hosting:sites:list 2>/dev/null | grep -q "$PROJECT" || $FB hosting:sites:create "$PROJECT" >/dev/null 2>&1
-$FB deploy --only firestore,storage,hosting || errore "Pubblicazione non riuscita: se l'errore parla di Storage o Firestore, controlla i punti c) e d) del passo 4 e rilancia."
-segna sito
-ok "Sito online: https://$PROJECT.web.app"
-
-# ---------------------------------------------------------------------------
-blu "8/9 · Copia dei dati dalla vecchia app"
-if ! fatto migrazione; then
-  read -r -p "   Copio adesso pratiche, inventario, foto e utenti dalla app attuale? (s/n) [s] " RISP
-  if [ "${RISP:-s}" = "s" ] || [ "${RISP:-s}" = "S" ]; then
-    cat <<EOF
-   Servono due file chiave (Impostazioni progetto → Account di servizio → "Genera nuova chiave privata"):
-   - VECCHIO progetto (account garanzieciclidrigani@gmail.com):
-     https://console.firebase.google.com/project/magazzino-ciclii-drigani/settings/serviceaccounts/adminsdk
-   - NUOVO progetto:
-     $CONSOLE/settings/serviceaccounts/adminsdk
-   Puoi trascinare ogni file qui nel Terminale invece di scriverne il percorso.
-EOF
-    read -r -p "   File chiave del VECCHIO progetto: " FROM_KEY; FROM_KEY=$(pulisci_percorso "$FROM_KEY")
-    read -r -p "   File chiave del NUOVO progetto:   " TO_KEY;   TO_KEY=$(pulisci_percorso "$TO_KEY")
-    echo
-    echo "   Per far tenere a tutti la loro password: vecchio progetto → Authentication → Utenti →"
-    echo "   menu ⋮ in alto a destra → \"Parametri hash della password\" → copia base64_signer_key."
-    echo "   (Invio per saltare: allora ti do un link per utente per impostare una password nuova.)"
-    read -r -p "   base64_signer_key: " HASH_KEY
-    HASH_KEY=$(echo "$HASH_KEY" | tr -d '[:space:]"')
-    ADMINS=$(cat "$STATE/admins" 2>/dev/null || echo "$EMAIL")
-    ARGS=(--from-key "$FROM_KEY" --to-key "$TO_KEY" --admins "$ADMINS" --default-role magazzino)
-    [ -n "$HASH_KEY" ] && ARGS+=(--hash-key "$HASH_KEY")
-    node scripts/migrate.mjs "${ARGS[@]}" || errore "Copia dei dati non riuscita (vedi il messaggio sopra). Rilancia lo script per riprovare."
-    segna migrazione
-    echo
-    avviso "Ora puoi cancellare i due file chiave: non servono più."
-  else
-    avviso "Copia saltata. Al primo accesso tocca \"Primo avvio? Attiva come amministratore\"."
-  fi
+  ricopia
 fi
 
-# ---------------------------------------------------------------------------
-blu "9/9 · Notifiche e funzioni AI"
-if ! $FB deploy --only functions; then
-  avviso "Al primo utilizzo Google impiega qualche minuto ad attivare i permessi. Riprovo tra 3 minuti…"
-  sleep 180
-  $FB deploy --only functions || errore "Pubblicazione delle funzioni non riuscita. Aspetta 5 minuti e rilancia: bash installa.sh"
-fi
-segna funzioni
-
-printf "\n\033[1;32m✔ Fatto! L'app è online su https://%s.web.app\033[0m\n\n" "$PROJECT"
+printf "\n\033[1;32m🎉 Fatto! La nuova app è qui:  %s\033[0m\n\n" "$APP_URL"
 cat <<EOF
-   Su iPhone: apri il link con Safari → Condividi → "Aggiungi alla schermata Home",
-   apri l'app dall'icona, accedi e tocca "Attiva notifiche".
-   Aggiornamenti futuri: npm run deploy
+   Su iPhone:  apri il link in Safari → Condividi → "Aggiungi alla schermata Home"
+               → apri l'app dall'icona → accedi → Profilo → Attiva notifiche.
+   Sul Mac:    apri il link in Chrome o Safari e accedi.
+
+   La 3.0 continua a funzionare come prima. Quando vuoi passare definitivamente:
+     bash installa.sh ricopia    (ricopia solo ciò che è cambiato nel frattempo)
 EOF

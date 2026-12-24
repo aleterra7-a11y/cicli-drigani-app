@@ -1,8 +1,7 @@
-import { httpsCallable } from 'firebase/functions';
-import { functions } from '../lib/firebase';
+import { api } from '../lib/api';
 
 /**
- * Funzioni AI: girano come Cloud Function (la chiave Gemini resta sul server)
+ * Funzioni AI: girano sul server Cloudflare (la chiave Gemini resta sul server)
  * e sono accessibili solo agli operatori loggati.
  */
 type AiRequest =
@@ -12,8 +11,7 @@ type AiRequest =
   | { task: 'analyzeLabel'; base64Data: string; mimeType: string }
   | { task: 'extractDocument'; base64Data: string; mimeType: string };
 
-const callAi = <T,>(payload: AiRequest) =>
-  httpsCallable<AiRequest, T>(functions, 'ai', { timeout: 60_000 })(payload).then((r) => r.data);
+const callAi = <T,>(payload: AiRequest) => api<T>('/api/ai', payload);
 
 export interface ScannedProductData {
   code: string;

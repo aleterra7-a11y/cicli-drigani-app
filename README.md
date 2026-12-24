@@ -1,14 +1,26 @@
 # Cicli Drigani – Gestionale 4.0
 
 Web app installabile (iPhone, Android, computer) per magazzino, spedizioni, montaggi, preventivi e clienti.
-Tutto gira su **un solo progetto Firebase**: sito, database, file, notifiche push e funzioni AI.
-Si pubblica con un comando, senza Google AI Studio.
+**Costo: zero.** Sito, server, foto/documenti (R2) su **Cloudflare** piano gratuito; login e database su
+**Firebase piano Spark** (gratuito, senza carta). Si pubblica con un comando, senza Google AI Studio.
+
+| Cosa | Dove | Limite gratuito |
+|---|---|---|
+| App + server (AI, notifiche, utenti) | Cloudflare Workers | 100.000 richieste/giorno |
+| Foto e documenti | Cloudflare R2 | 10 GB |
+| Login | Firebase Authentication | illimitato (email/password) |
+| Database | Firestore | 50.000 letture e 20.000 scritture/giorno |
+| Notifiche push | Firebase Cloud Messaging | illimitato |
+
+Per stare larghi nei limiti del database, ogni dispositivo tiene i dati in memoria e all'apertura
+scarica solo ciò che è cambiato (`src/lib/sync.ts`); le foto nuove vengono ridotte a 2000 px.
 
 ## Cosa c'è
 
 | Sezione | Novità rispetto alla 3.0 |
 |---|---|
-| Entrate / Uscite | Pagine con indirizzo proprio (i link delle notifiche aprono la pratica giusta), numerazione senza doppioni, i file eliminati vengono rimossi anche dallo storage |
+| Entrate / Uscite | Pagine con indirizzo proprio (i link delle notifiche aprono la pratica giusta), numerazione senza doppioni, avanti/indietro tra le pratiche nella modifica, i file eliminati vengono rimossi anche dallo spazio file |
+| Dashboard | Pratiche in sospeso, statistiche per anno e per mese, riepilogo AI |
 | Preventivi | Cliente da anagrafica, PDF, email, conversione in uscita con scarico giacenze |
 | **Clienti** (nuovo) | Anagrafica con ricerca, storico preventivi e spedizioni del cliente, "Nuovo preventivo" dal cliente |
 | **Utenti e ruoli** (nuovo) | Admin / Magazzino / Banco, con permessi applicati anche dal database. Niente più registrazione libera |
@@ -35,20 +47,20 @@ Dal Terminale del Mac, nella cartella del progetto:
 bash installa.sh
 ```
 
-Lo script fa tutto da solo e si ferma solo dove serve te:
-1. installa i componenti e ti fa accedere con il tuo account Google;
-2. crea il progetto Firebase e l'app web, scrive la configurazione (`.env`);
-3. ti dà i link della Console per piano Blaze, accesso email/password, database, spazio file e chiave notifiche;
-4. ti chiede la chiave Gemini (o "nessuna") e gli amministratori;
-5. pubblica sito, database e regole;
-6. copia i dati dalla vecchia app (servono i due file chiave "account di servizio"; con il
-   `base64_signer_key` del vecchio progetto gli utenti mantengono la password);
-7. pubblica notifiche e funzioni AI.
+Lo script si ferma solo dove serve te:
+1. installa i componenti;
+2. trova in Download la chiave "account di servizio" del nuovo progetto (o ti dice dove scaricarla);
+3. ti fa accedere a Cloudflare (si apre il browser);
+4. pubblica l'app su `https://cicli-drigani.<account>.workers.dev`;
+5. salva sul server le chiavi segrete (account di servizio, Gemini, codice di migrazione);
+6. pubblica le regole del database e autorizza l'indirizzo dell'app;
+7. copia dati, utenti e foto dalla 3.0 (che viene solo letta). Con il `base64_signer_key` del vecchio
+   progetto gli utenti mantengono la password.
 
-Se si interrompe, rilancialo: riparte dal punto in cui si era fermato.
-La cartella `.installazione/` tiene traccia dei passaggi fatti.
+Se si interrompe, rilancialo: riparte dal punto in cui si era fermato (`.installazione/` tiene traccia).
 
-Aggiornamenti successivi: `npm run deploy`.
+- `bash installa.sh ricopia` → ricopia dalla 3.0 solo ciò che è cambiato (es. il giorno del passaggio)
+- `bash installa.sh aggiorna` → pubblica una nuova versione dell'app
 
 ## Notifiche su iPhone
 
@@ -61,13 +73,15 @@ Da *Altro → Profilo e notifiche* puoi inviarti una notifica di prova e sceglie
 ```bash
 npm run dev          # sviluppo
 npm run anteprima    # interfaccia con dati finti, senza Firebase
-npm run emulators    # Firebase in locale (serve Java)
+npm run dev:worker   # app + server in locale (wrangler dev)
+npm run emulators    # database in locale (serve Java)
 npm run test:rules   # test dei permessi per ruolo (serve Java)
-npm run deploy:hosting  # pubblica solo il sito
+npm run deploy       # compila e pubblica su Cloudflare
+npm run deploy:regole   # pubblica solo le regole del database
 ```
 
 Struttura: `src/pages` pagine · `src/components` interfaccia · `src/lib/ops.ts` tutte le scritture sul database ·
-`src/lib/permissions.ts` cosa può fare ogni ruolo · `functions/src` backend · `firestore.rules`/`storage.rules` sicurezza.
+`src/lib/permissions.ts` cosa può fare ogni ruolo · `src/lib/sync.ts` sincronizzazione · `worker/` server Cloudflare · `firestore.rules` sicurezza.
 
 **Verso l'app da store**: il codice è già una SPA pronta per Capacitor (`npx cap add ios`). Le notifiche native
-si collegano con `@capacitor-firebase/messaging` alla stessa funzione di invio.
+si collegano con `@capacitor-firebase/messaging` allo stesso invio del server (`/api/notify`).

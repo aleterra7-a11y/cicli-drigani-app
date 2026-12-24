@@ -165,25 +165,25 @@ const NavActionCard = React.memo(({
       <button 
         onClick={onTitleClick}
         disabled={!onTitleClick}
-        className={`flex items-center gap-3 text-left group/header ${fullWidth ? 'mb-0' : 'mb-3 w-full'} ${onTitleClick ? 'cursor-pointer' : 'cursor-default'}`}
+        className={`flex items-center gap-3 text-left group/header ${fullWidth ? 'mb-0 min-w-0' : 'mb-3 w-full'} ${onTitleClick ? 'cursor-pointer' : 'cursor-default'}`}
         title={onTitleClick ? "Clicca per visualizzare lo storico" : ""}
       >
-        <div className={`${currentStyle.iconContainer} ${fullWidth ? 'p-1.5' : 'p-2'} rounded-lg border shadow-sm flex items-center justify-center transition-transform duration-300 group-hover/header:scale-105`}>
+        <div className={`${currentStyle.iconContainer} ${fullWidth ? 'p-1.5' : 'p-2'} rounded-lg border shadow-sm flex items-center justify-center transition-transform duration-300 group-hover/header:scale-105 shrink-0`}>
           {React.isValidElement(icon) && React.cloneElement(icon as React.ReactElement<any>, { className: `${fullWidth ? 'w-4.5 h-4.5' : 'w-5 h-5'}` })}
         </div>
-        <div className="flex flex-col">
-            <h3 className={`text-sm font-black ${currentStyle.title} tracking-tight leading-tight flex items-center gap-2`}>
+        <div className="flex flex-col min-w-0">
+            <h3 className={`text-sm font-black ${currentStyle.title} tracking-tight leading-tight flex items-center gap-2 whitespace-nowrap`}>
                 {title}
-                {onTitleClick && <ArrowRightIcon className="w-3 h-3 opacity-0 -translate-x-2 group-hover/header:opacity-50 group-hover/header:translate-x-0 transition-all duration-300" />}
+                {onTitleClick && <ArrowRightIcon className="w-3 h-3 opacity-0 -translate-x-2 group-hover/header:opacity-50 group-hover/header:translate-x-0 transition-all duration-300 shrink-0" />}
             </h3>
             {onTitleClick && <span className="text-[9px] font-medium opacity-0 h-0 group-hover/header:h-auto group-hover/header:opacity-60 transition-all duration-300 overflow-hidden text-current">Vedi storico</span>}
         </div>
       </button>
       
-      <div className={`flex gap-2.5 ${fullWidth ? 'flex-row items-center w-full sm:w-auto' : 'mt-auto flex-col'}`}>
+      <div className={`flex gap-2.5 ${fullWidth ? 'flex-row items-center shrink-0' : 'mt-auto flex-col'}`}>
         <button 
           onClick={onPrimaryClick} 
-          className={`${fullWidth ? 'py-1.5 px-5 text-[11px]' : 'py-2.5 px-6 text-xs'} font-black text-white rounded-lg shadow-sm active:scale-[0.97] transition-all flex items-center justify-center gap-1.5 ${currentStyle.button} ${fullWidth ? 'w-full sm:w-40' : 'w-full'}`}
+          className={`${fullWidth ? 'py-2 px-5 text-[11px] min-w-[125px] sm:w-40' : 'py-2.5 px-6 text-xs w-full'} font-black text-white rounded-lg shadow-sm active:scale-[0.97] transition-all flex items-center justify-center gap-1.5 whitespace-nowrap ${currentStyle.button}`}
         >
           {primaryLabel.includes('Registra') && <PlusIcon className="w-3 h-3" />}
           {primaryLabel.toUpperCase()}
@@ -228,6 +228,33 @@ const ensureDate = (dateVal: any): Date => {
   return isNaN(parsed.getTime()) ? new Date() : parsed;
 };
 
+const parseOptionalDate = (dateVal: any): Date | null => {
+  if (!dateVal) return null;
+  if (dateVal instanceof Date) return isNaN(dateVal.getTime()) ? null : dateVal;
+  if (typeof dateVal.toDate === 'function') {
+    const d = dateVal.toDate();
+    return isNaN(d.getTime()) ? null : d;
+  }
+  if (typeof dateVal === 'object' && typeof dateVal.seconds === 'number') {
+    const d = new Date(dateVal.seconds * 1000);
+    return isNaN(d.getTime()) ? null : d;
+  }
+  const parsed = new Date(dateVal);
+  return isNaN(parsed.getTime()) ? null : parsed;
+};
+
+const getCompletionDate = (item: GoodsItem): Date | null => {
+  if (Array.isArray(item.statusHistory) && item.statusHistory.length > 0) {
+    const matching = item.statusHistory.filter(h => h.status === item.status);
+    if (matching.length > 0) {
+      const latest = matching[matching.length - 1];
+      const parsedHistory = parseOptionalDate(latest.updatedAt);
+      if (parsedHistory) return parsedHistory;
+    }
+  }
+  return parseOptionalDate(item.updatedAt || item.createdAt);
+};
+
 interface DashboardProps {
   onNavigate: (view: 'INCOMING_FORM' | 'OUTGOING_FORM' | 'INCOMING_HISTORY' | 'OUTGOING_HISTORY' | 'GLOBAL_HISTORY' | 'INVENTORY' | 'ASSEMBLY_LIST' | 'SEARCH_RESULTS' | 'QUOTES', options?: { itemId?: string, filterStatus?: any }) => void;
   logs: HistoryLog[];
@@ -237,13 +264,29 @@ interface DashboardProps {
   onTogglePreparation: (itemId: string, isBeingPrepared: boolean) => void;
   onUpdateCustomsStatus?: (itemId: string, isCustomsRequired: boolean, customsDocStatus?: 'PENDING' | 'READY') => Promise<void>;
   onDeleteItem?: (itemId: string) => Promise<void> | void;
+  isMasterAdmin?: boolean;
 }
 
-const Dashboard: React.FC<DashboardProps> = ({ onNavigate, logs, goodsItems, inventoryItems, onEditItem, onTogglePreparation, onUpdateCustomsStatus, onDeleteItem }) => {
+const MONTH_LABELS = ['Gen', 'Feb', 'Mar', 'Apr', 'Mag', 'Giu', 'Lug', 'Ago', 'Set', 'Ott', 'Nov', 'Dic'];
+
+const Dashboard: React.FC<DashboardProps> = ({ onNavigate, logs, goodsItems, inventoryItems, onEditItem, onTogglePreparation, onUpdateCustomsStatus, onDeleteItem, isMasterAdmin = false }) => {
   const { showToast } = useToast();
   const [isLogOpen, setIsLogOpen] = useState(false);
+  const [selectedYear, setSelectedYear] = useState<number>(() => new Date().getFullYear());
+  const [isMonthlyBreakdownOpen, setIsMonthlyBreakdownOpen] = useState(false);
   const [now, setNow] = useState(() => Date.now());
-  const [aiSummary, setAiSummary] = useState<string>('');
+  const [aiSummary, setAiSummary] = useState<string>(() => {
+    try {
+      const cached = sessionStorage.getItem('drigani_ai_summary_cache');
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (typeof parsed?.summary === 'string') return parsed.summary;
+      }
+    } catch {
+      // Ignore sessionStorage errors
+    }
+    return '';
+  });
   const [signatureUrl, setSignatureUrl] = useState<string | null>(() => {
     return localStorage.getItem('firma_drigani_base64') || '/firma.svg';
   });
@@ -359,29 +402,52 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate, logs, goodsItems, inv
   const inPreparationCount = useMemo(() => goodsItems.filter(i => i.type === GoodsType.OUTGOING && i.status === GoodsStatus.IN_PREPARATION).length, [goodsItems]);
   const assembliesCount = useMemo(() => logs.filter(l => l.itemType === 'ASSEMBLY' && l.action === 'CREATED').length, [logs]);
 
-  // Genera un riepilogo intelligente con AI tramite server-side endpoint
+  // Genera un riepilogo intelligente con AI tramite server-side endpoint (con cache di sessione)
   useEffect(() => {
     let isCancelled = false;
+    const summaryKey = `${pendingLoadCount}-${inPreparationCount}-${assembliesCount}`;
+
+    try {
+      const cached = sessionStorage.getItem('drigani_ai_summary_cache');
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (parsed?.key === summaryKey && typeof parsed?.summary === 'string') {
+          setAiSummary(parsed.summary);
+          return;
+        }
+      }
+    } catch {
+      // Ignore sessionStorage errors
+    }
+
+    const persistSummary = (summary: string) => {
+      setAiSummary(summary);
+      try {
+        sessionStorage.setItem('drigani_ai_summary_cache', JSON.stringify({ key: summaryKey, summary }));
+      } catch {
+        // Ignore sessionStorage errors
+      }
+    };
 
     const generateSummary = async () => {
       try {
         const summary = await fetchAiSummary({ pendingLoadCount, inPreparationCount, assembliesCount });
         if (!isCancelled && summary) {
-          setAiSummary(summary);
+          persistSummary(summary);
           return;
         }
         throw new Error('Fallback response');
       } catch (e) {
         if (!isCancelled) {
+          let fallback = "Monitoraggio Cicli Drigani: sistema logistico operativo e merci pronte.";
           if (pendingLoadCount > 0 && inPreparationCount > 0) {
-            setAiSummary(`Ci sono ${pendingLoadCount} merci in attesa di scarico e ${inPreparationCount} in preparazione.`);
+            fallback = `Ci sono ${pendingLoadCount} merci in attesa di scarico e ${inPreparationCount} in preparazione.`;
           } else if (pendingLoadCount > 0) {
-            setAiSummary(`${pendingLoadCount} merci in arrivo da scaricare. Area logistica attiva.`);
+            fallback = `${pendingLoadCount} merci in arrivo da scaricare. Area logistica attiva.`;
           } else if (inPreparationCount > 0) {
-            setAiSummary(`${inPreparationCount} spedizioni in fase di preparazione. Flusso regolare.`);
-          } else {
-            setAiSummary("Monitoraggio Cicli Drigani: sistema logistico operativo e merci pronte.");
+            fallback = `${inPreparationCount} spedizioni in fase di preparazione. Flusso regolare.`;
           }
+          persistSummary(fallback);
           console.warn("AI Summary using local summary fallback:", e);
         }
       }
@@ -451,6 +517,67 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate, logs, goodsItems, inv
     };
   }, [goodsItems]);
 
+  // Statistiche annuali riservate esclusivamente all'amministratore (aleterra7@gmail.com)
+  const availableYears = useMemo(() => {
+    if (!isMasterAdmin) return [];
+    const years = new Set<number>([new Date().getFullYear()]);
+    goodsItems.forEach(item => {
+      const created = parseOptionalDate(item.createdAt);
+      if (created) years.add(created.getFullYear());
+      if (item.status === GoodsStatus.PICKED_UP || item.status === GoodsStatus.WAREHOUSED) {
+        const completed = getCompletionDate(item);
+        if (completed) years.add(completed.getFullYear());
+      }
+    });
+    return Array.from(years).sort((a, b) => b - a);
+  }, [goodsItems, isMasterAdmin]);
+
+  const adminYearlyStats = useMemo(() => {
+    if (!isMasterAdmin) {
+      return {
+        totalCompleted: 0,
+        outgoingCompleted: 0,
+        incomingCompleted: 0,
+        totalCreated: 0,
+        monthlyCompleted: Array(12).fill(0) as number[],
+        maxMonthly: 0,
+      };
+    }
+
+    let outgoingCompleted = 0;
+    let incomingCompleted = 0;
+    let totalCreated = 0;
+    const monthlyCompleted = Array(12).fill(0) as number[];
+
+    goodsItems.forEach(item => {
+      const created = parseOptionalDate(item.createdAt);
+      if (created && created.getFullYear() === selectedYear) {
+        totalCreated += 1;
+      }
+
+      const isOutgoingDone = item.type === GoodsType.OUTGOING && item.status === GoodsStatus.PICKED_UP;
+      const isIncomingDone = item.type === GoodsType.INCOMING && item.status === GoodsStatus.WAREHOUSED;
+      if (isOutgoingDone || isIncomingDone) {
+        const completed = getCompletionDate(item);
+        if (completed && completed.getFullYear() === selectedYear) {
+          if (isOutgoingDone) outgoingCompleted += 1;
+          if (isIncomingDone) incomingCompleted += 1;
+          monthlyCompleted[completed.getMonth()] += 1;
+        }
+      }
+    });
+
+    const maxMonthly = Math.max(0, ...monthlyCompleted);
+    return {
+      totalCompleted: outgoingCompleted + incomingCompleted,
+      outgoingCompleted,
+      incomingCompleted,
+      totalCreated,
+      monthlyCompleted,
+      maxMonthly,
+    };
+  }, [goodsItems, isMasterAdmin, selectedYear]);
+
   const getDeadlineLabel = (deadlineStr?: string) => {
     if (!deadlineStr) return null;
     const deadline = new Date(deadlineStr);
@@ -510,17 +637,8 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate, logs, goodsItems, inv
         </motion.div>
       )}
 
-      {/* 1. PULSANTI REGISTRAZIONE */}
-      <section className="grid grid-cols-2 gap-3">
-            <NavActionCard 
-              title="Entrata Merce"
-              icon={<DownloadIcon />}
-              onPrimaryClick={() => onNavigate('INCOMING_FORM')}
-              onTitleClick={() => onNavigate('INCOMING_HISTORY')}
-              primaryLabel="Registra"
-              variant="incoming"
-            />
-
+      {/* 1. PULSANTE REGISTRAZIONE PRINCIPALE (USCITA MERCE) */}
+      <section className="w-full">
             <NavActionCard 
               title="Uscita Merce"
               icon={<UploadIcon />}
@@ -528,6 +646,7 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate, logs, goodsItems, inv
               onTitleClick={() => onNavigate('OUTGOING_HISTORY')}
               primaryLabel="Registra"
               variant="outgoing"
+              fullWidth={true}
             />
       </section>
 
@@ -833,7 +952,16 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate, logs, goodsItems, inv
               fullWidth={true}
             />
       </section>
-      <section className="w-full">
+      <section className="w-full space-y-3">
+            <NavActionCard 
+              title="Entrata Merce"
+              icon={<DownloadIcon />}
+              onPrimaryClick={() => onNavigate('INCOMING_FORM')}
+              onTitleClick={() => onNavigate('INCOMING_HISTORY')}
+              primaryLabel="Registra"
+              variant="incoming"
+              fullWidth={true}
+            />
             <NavActionCard 
               title="Montaggi"
               icon={<WrenchIcon />}
@@ -872,6 +1000,93 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate, logs, goodsItems, inv
               onClick={() => onNavigate('INCOMING_HISTORY', { filterStatus: GoodsStatus.WAREHOUSED })} 
             />
       </section>
+
+      {/* 5b. RIEPILOGO EVASE ANNUALE (SOLO ADMIN aleterra7@gmail.com) */}
+      {isMasterAdmin && (
+        <section className="bg-white rounded-2xl border border-emerald-200/80 shadow-sm overflow-hidden">
+          <div className="px-4 py-3 bg-emerald-50/70 border-b border-emerald-100 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-emerald-600 text-white shrink-0">
+                <ClipboardCheckIcon className="w-3.5 h-3.5" />
+              </span>
+              <div className="min-w-0">
+                <h2 className="text-[11px] font-black text-emerald-950 uppercase tracking-wider leading-tight">
+                  Registrazioni Evase {selectedYear}
+                </h2>
+                <p className="text-[10px] font-semibold text-emerald-700/90 leading-tight">
+                  Visibile solo al tuo account amministratore
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <select
+                value={selectedYear}
+                onChange={(e) => setSelectedYear(Number(e.target.value))}
+                aria-label="Seleziona anno"
+                className="bg-white border border-emerald-200 text-emerald-900 text-xs font-black rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-emerald-400 cursor-pointer"
+              >
+                {availableYears.map(year => (
+                  <option key={year} value={year}>{year}</option>
+                ))}
+              </select>
+              <button
+                type="button"
+                onClick={() => setIsMonthlyBreakdownOpen(prev => !prev)}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-white hover:bg-emerald-100/60 border border-emerald-200 rounded-lg text-[10px] font-black uppercase tracking-wider text-emerald-800 transition-colors cursor-pointer"
+              >
+                <span>Mesi</span>
+                <ChevronDownIcon className={`w-3.5 h-3.5 transition-transform duration-200 ${isMonthlyBreakdownOpen ? 'rotate-180' : ''}`} />
+              </button>
+            </div>
+          </div>
+
+          <div className="p-3 sm:p-4 grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
+            <div className="bg-emerald-50/50 border border-emerald-100 rounded-xl p-3">
+              <p className="text-[9px] font-black text-emerald-700 uppercase tracking-wider">Totale Evase</p>
+              <p className="text-2xl font-black text-emerald-900 leading-tight mt-0.5 tabular-nums">{adminYearlyStats.totalCompleted}</p>
+            </div>
+            <div className="bg-slate-50 border border-slate-200/80 rounded-xl p-3">
+              <p className="text-[9px] font-black text-slate-500 uppercase tracking-wider">Uscite Ritirate</p>
+              <p className="text-2xl font-black text-slate-900 leading-tight mt-0.5 tabular-nums">{adminYearlyStats.outgoingCompleted}</p>
+            </div>
+            <div className="bg-slate-50 border border-slate-200/80 rounded-xl p-3">
+              <p className="text-[9px] font-black text-slate-500 uppercase tracking-wider">Entrate Caricate</p>
+              <p className="text-2xl font-black text-slate-900 leading-tight mt-0.5 tabular-nums">{adminYearlyStats.incomingCompleted}</p>
+            </div>
+            <div className="bg-slate-50 border border-slate-200/80 rounded-xl p-3">
+              <p className="text-[9px] font-black text-slate-500 uppercase tracking-wider">Create nel {selectedYear}</p>
+              <p className="text-2xl font-black text-slate-900 leading-tight mt-0.5 tabular-nums">{adminYearlyStats.totalCreated}</p>
+            </div>
+          </div>
+
+          {isMonthlyBreakdownOpen && (
+            <div className="px-4 pb-4 pt-1 border-t border-slate-100">
+              <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 gap-2 mt-2">
+                {MONTH_LABELS.map((label, idx) => {
+                  const count = adminYearlyStats.monthlyCompleted[idx];
+                  const isZero = count === 0;
+                  return (
+                    <div
+                      key={label}
+                      className={`rounded-lg border px-2.5 py-2 flex items-center justify-between text-xs ${
+                        isZero
+                          ? 'bg-slate-50/60 border-slate-100 text-slate-400'
+                          : 'bg-emerald-50/40 border-emerald-200/70 text-emerald-950'
+                      }`}
+                    >
+                      <span className="font-bold uppercase text-[10px] tracking-wider">{label}</span>
+                      <span className={`font-black tabular-nums ${isZero ? 'text-slate-400' : 'text-emerald-700'}`}>
+                        {count}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </section>
+      )}
 
       {/* 6. REGISTRO ATTIVITÀ RECENTI (ACCORDION) */}
       <section className="bg-white rounded-2xl shadow-lg border border-slate-200 overflow-hidden transition-all duration-300">

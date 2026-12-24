@@ -1,17 +1,23 @@
 #!/usr/bin/env node
 /**
- * Migrazione dal vecchio progetto Firebase (app 3.0) al nuovo (app 4.0).
+ * Migrazione dal vecchio progetto Firebase (app 3.0) al nuovo (app 4.0 su Cloudflare).
  *
- * Copia:  pratiche, storico, inventario, fornitori, montaggi, preventivi, foto e documenti, utenti
- *         (con la loro password, se indichi i parametri hash), e imposta i ruoli.
+ * Copia:  pratiche, storico, inventario, fornitori, montaggi, preventivi, utenti
+ *         (con la loro password, se indichi i parametri hash) e imposta i ruoli.
+ *         Foto e documenti vanno su Cloudflare R2 tramite l'app nuova (--app-url + --import-token).
  * Non copia: i token delle notifiche (si riattivano dall'app nuova, dispositivo per dispositivo).
+ *
+ * Si può rilanciare quante volte serve (es. il giorno del passaggio): scrive solo i documenti
+ * cambiati e salta i file già copiati, così resta dentro i limiti gratuiti di Firestore.
+ * Il vecchio progetto viene solo LETTO.
  *
  * Servono due file chiave (Console Firebase → ⚙️ Impostazioni progetto → Account di servizio →
  * "Genera nuova chiave privata"), uno per il VECCHIO progetto e uno per il NUOVO.
  *
  * Uso:
  *   node scripts/migrate.mjs --from-key vecchio.json --to-key nuovo.json \
- *        --admins aleterra7@gmail.com --default-role magazzino [--hash-key ...] [--dry-run]
+ *        --app-url https://cicli-drigani.xxx.workers.dev --import-token XXXX \
+ *        --admins garanzieciclidrigani@gmail.com --default-role magazzino [--hash-key ...] [--dry-run]
  *
  * Password: con --hash-key (vecchio progetto → Authentication → Utenti → menu ⋮ →
  * "Parametri hash della password": copia base64_signer_key) gli utenti tengono la password.
@@ -22,7 +28,9 @@ import { initializeApp, cert } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { getStorage } from 'firebase-admin/storage';
 import { getAuth } from 'firebase-admin/auth';
+import { Timestamp } from 'firebase-admin/firestore';
 import { readFileSync, existsSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { parseArgs } from 'node:util';
 
 const { values: args } = parseArgs({
@@ -30,7 +38,8 @@ const { values: args } = parseArgs({
     'from-key': { type: 'string' },
     'to-key': { type: 'string' },
     'from-bucket': { type: 'string' },
-    'to-bucket': { type: 'string' },
+    'app-url': { type: 'string' },
+    'import-token': { type: 'string' },
     admins: { type: 'string', default: '' },
     'default-role': { type: 'string', default: 'magazzino' },
     'hash-key': { type: 'string' },
@@ -38,6 +47,7 @@ const { values: args } = parseArgs({
     rounds: { type: 'string', default: '8' },
     'mem-cost': { type: 'string', default: '14' },
     'skip-files': { type: 'boolean', default: false },
+    'log-months': { type: 'string', default: '24' },
     'dry-run': { type: 'boolean', default: false },
   },
 });
@@ -65,46 +75,91 @@ if (args.from === args.to) {
 
 const DRY = args['dry-run'];
 const fromBucket = args['from-bucket'] || `${args.from}.firebasestorage.app`;
-const toBucket = args['to-bucket'] || `${args.to}.firebasestorage.app`;
+const appUrl = (args['app-url'] || '').replace(/\/+$/, '');
+if (!args['skip-files'] && (!appUrl || !args['import-token'])) {
+  console.error('Per copiare foto e documenti servono --app-url (indirizzo della nuova app) e --import-token.');
+  process.exit(1);
+}
 const admins = new Set(args.admins.split(',').map((s) => s.trim().toLowerCase()).filter(Boolean));
 const defaultRole = args['default-role'];
 if (!['admin', 'magazzino', 'banco'].includes(defaultRole)) throw new Error('--default-role deve essere admin, magazzino o banco');
 
 const src = initializeApp({ credential: cert(fromKey), projectId: args.from, storageBucket: fromBucket }, 'src');
-const dst = initializeApp({ credential: cert(toKey), projectId: args.to, storageBucket: toBucket }, 'dst');
+const dst = initializeApp({ credential: cert(toKey), projectId: args.to }, 'dst');
 const srcDb = getFirestore(src);
 const dstDb = getFirestore(dst);
 const log = (...a) => console.log(DRY ? '[prova]' : '', ...a);
 
-// Gli URL dei file contengono il nome del bucket: li riscriviamo verso il nuovo
-const OLD_BUCKET_ENC = encodeURIComponent(fromBucket);
+// Gli URL di Firebase Storage diventano indirizzi della nuova app (/files/percorso).
+// Le date salvate come Timestamp diventano testo ISO, come nel resto dell'app.
+const STORAGE_URL = /^https:\/\/firebasestorage\.googleapis\.com\/v0\/b\/[^/]+\/o\/([^?#]+)/;
+export const fileUrl = (path) => `/files/${path.split('/').map(encodeURIComponent).join('/')}`;
 const rewrite = (v) => {
   if (typeof v === 'string') {
-    return v.includes(fromBucket) || v.includes(OLD_BUCKET_ENC)
-      ? v.split(fromBucket).join(toBucket).split(OLD_BUCKET_ENC).join(encodeURIComponent(toBucket))
-      : v;
+    const m = v.match(STORAGE_URL);
+    return m ? fileUrl(decodeURIComponent(m[1])) : v;
   }
+  if (v instanceof Timestamp) return v.toDate().toISOString();
   if (Array.isArray(v)) return v.map(rewrite);
   if (v && typeof v === 'object' && v.constructor === Object) {
     return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, rewrite(x)]));
   }
-  return v; // Timestamp, GeoPoint, ecc.
+  return v;
 };
 
+// Campo data usato dalla sincronizzazione a delta dell'app (vedi src/lib/sync.ts)
+const SYNC_FIELD = { goods: 'updatedAt', inventory: 'lastUpdated', assemblies: 'updatedAt', quotes: 'updatedAt', customers: 'updatedAt', historyLogs: 'timestamp' };
+const lastStatusDate = (d) => Array.isArray(d.statusHistory) && d.statusHistory.length ? d.statusHistory[d.statusHistory.length - 1].updatedAt : undefined;
+const stable = (o) => JSON.stringify(o, (_k, v) => (v && typeof v === 'object' && !Array.isArray(v)
+  ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, v[k]])) : v));
+
+/**
+ * Copia una collezione scrivendo solo i documenti nuovi o cambiati
+ * (e togliendo quelli eliminati nel frattempo dalla 3.0).
+ */
 const copyCollection = async (name, transform = (d) => d) => {
-  const snap = await srcDb.collection(name).get();
+  const [snap, existing] = await Promise.all([srcDb.collection(name).get(), dstDb.collection(name).get()]);
+  const before = new Map(existing.docs.map((d) => [d.id, d.data()]));
+  const field = SYNC_FIELD[name];
+  const now = new Date().toISOString();
   let writer = dstDb.batch();
-  let n = 0;
+  let ops = 0, created = 0, updated = 0, same = 0;
+  const flush = async () => { if (!DRY && ops) await writer.commit(); writer = dstDb.batch(); ops = 0; };
+
   for (const d of snap.docs) {
-    const data = transform(rewrite(d.data()), d.id);
+    let data = transform(rewrite(d.data()), d.id);
     if (!data) continue;
-    if (!DRY) writer.set(dstDb.collection(name).doc(d.id), data);
-    n++;
-    if (n % 400 === 0 && !DRY) { await writer.commit(); writer = dstDb.batch(); }
+    if (field && typeof data[field] !== 'string') {
+      data = { ...data, [field]: (name === 'goods' && lastStatusDate(data)) || data.createdAt || now };
+    }
+    const prev = before.get(d.id);
+    before.delete(d.id);
+    if (prev) {
+      const { [field]: _a, notified: _n, ...p } = prev;
+      const { [field]: _b, ...c } = data;
+      if (stable(p) === stable(c)) { same++; continue; }
+      // Cambiato nella 3.0 dopo la copia precedente: data nuova, così i dispositivi lo riscaricano
+      if (field) data = { ...data, [field]: now };
+      updated++;
+    } else created++;
+    writer.set(dstDb.collection(name).doc(d.id), data);
+    if (++ops >= 400) await flush();
   }
-  if (!DRY) await writer.commit();
-  log(`✓ ${name}: ${n} documenti`);
-  return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  await flush();
+
+  // Eliminati nella 3.0 dopo la copia precedente
+  const gone = Array.from(before.keys());
+  if (gone.length && name !== 'system_settings') {
+    for (let i = 0; i < gone.length; i += 400) {
+      const chunk = gone.slice(i, i + 400);
+      chunk.forEach((id) => writer.delete(dstDb.collection(name).doc(id)));
+      if (field) writer.set(dstDb.collection('deletions').doc(), { col: name, ids: chunk, at: now });
+      ops += chunk.length;
+      await flush();
+    }
+  }
+  log(`✓ ${name}: ${created} nuovi, ${updated} aggiornati, ${same} invariati, ${name === 'system_settings' ? 0 : gone.length} eliminati`);
+  return snap.docs.map((d) => ({ id: d.id, ...rewrite(d.data()) }));
 };
 
 // ---------------------------------------------------------------------------
@@ -135,9 +190,11 @@ const migrateUsers = async () => {
     } : {}),
   }));
 
+  const known = new Set((await dstDb.collection('users').get()).docs.map((d) => d.id));
+  const toImport = records.filter((r) => !known.has(r.uid));
   if (!DRY) {
-    for (let i = 0; i < records.length; i += 1000) {
-      const res = await getAuth(dst).importUsers(records.slice(i, i + 1000), withHash ? {
+    for (let i = 0; i < toImport.length; i += 1000) {
+      const res = await getAuth(dst).importUsers(toImport.slice(i, i + 1000), withHash ? {
         hash: {
           algorithm: 'SCRYPT',
           key: Buffer.from(args['hash-key'], 'base64'),
@@ -146,12 +203,15 @@ const migrateUsers = async () => {
           memoryCost: Number(args['mem-cost']),
         },
       } : undefined);
-      res.errors.forEach((e) => console.warn(`  ! utente ${records[i + e.index].email}: ${e.error.message}`));
+      res.errors.forEach((e) => console.warn(`  ! utente ${toImport[i + e.index].email}: ${e.error.message}`));
     }
   }
 
   const now = new Date().toISOString();
-  for (const r of records) {
+  const existingUsers = new Set((await dstDb.collection('users').get()).docs.map((d) => d.id));
+  const fresh = records.filter((r) => !existingUsers.has(r.uid));
+  if (records.length !== fresh.length) log(`  ${records.length - fresh.length} utenti già presenti: ruoli lasciati come sono`);
+  for (const r of fresh) {
     const role = admins.has(r.email.toLowerCase()) ? 'admin' : defaultRole;
     const displayName = profiles.get(r.uid)?.displayName || r.displayName || r.email.split('@')[0];
     if (!DRY) {
@@ -163,7 +223,7 @@ const migrateUsers = async () => {
 
   if (!withHash && !DRY) {
     console.log('\nPassword non trasferite: invia a ciascuno il suo link per impostarla:');
-    for (const r of records) {
+    for (const r of fresh) {
       const link = await getAuth(dst).generatePasswordResetLink(r.email);
       console.log(`  ${r.email}\n    ${link}`);
     }
@@ -171,28 +231,37 @@ const migrateUsers = async () => {
 };
 
 // ---------------------------------------------------------------------------
-// 2) File (foto e documenti) – il token di download resta lo stesso
+// 2) File (foto e documenti) → Cloudflare R2, tramite la nuova app
 // ---------------------------------------------------------------------------
 const migrateFiles = async () => {
   const from = getStorage(src).bucket();
-  const to = getStorage(dst).bucket();
   const [files] = await from.getFiles();
-  let n = 0;
+  let copied = 0, skipped = 0, failed = 0;
   for (const f of files) {
+    if (f.name.endsWith('/')) continue;
+    const url = `${appUrl}${fileUrl(f.name)}`;
+    const head = await fetch(url, { method: 'HEAD' }).catch(() => null);
+    if (head?.ok) { skipped++; continue; }
     if (!DRY) {
-      // Scarico e ricarico: ogni chiave vede solo il suo progetto. Il token di download
-      // (firebaseStorageDownloadTokens) resta uguale, così i link salvati continuano a funzionare.
-      const [buf] = await f.download();
-      const [meta] = await f.getMetadata();
-      await to.file(f.name).save(buf, {
-        resumable: false,
-        metadata: { contentType: meta.contentType, cacheControl: meta.cacheControl, metadata: meta.metadata || {} },
-      });
+      try {
+        const [buf] = await f.download();
+        const [meta] = await f.getMetadata();
+        const res = await fetch(`${appUrl}/api/import-file?key=${encodeURIComponent(f.name)}`, {
+          method: 'PUT',
+          headers: { authorization: `Bearer ${args['import-token']}`, 'content-type': meta.contentType || 'application/octet-stream' },
+          body: buf,
+        });
+        if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
+      } catch (e) {
+        failed++;
+        console.warn(`  ! ${f.name}: ${e.message}`);
+        continue;
+      }
     }
-    n++;
-    if (n % 50 === 0) log(`  …${n}/${files.length} file`);
+    copied++;
+    if ((copied + skipped) % 50 === 0) log(`  …${copied + skipped}/${files.length} file`);
   }
-  log(`✓ file copiati: ${n}`);
+  log(`✓ file: ${copied} copiati, ${skipped} già presenti${failed ? `, ${failed} NON riusciti (rilancia lo script)` : ''}`);
 };
 
 // ---------------------------------------------------------------------------
@@ -205,33 +274,38 @@ const main = async () => {
   if (!args['skip-files']) await migrateFiles();
 
   const goods = await copyCollection('goods');
-  await copyCollection('historyLogs');
+  // Storico: ultimi N mesi (default 24) per restare nei limiti gratuiti; il resto rimane nella 3.0
+  const logCutoff = new Date(Date.now() - Number(args['log-months']) * 30 * 864e5).toISOString();
+  await copyCollection('historyLogs', (d) => (typeof d.timestamp === 'string' && d.timestamp < logCutoff ? null : d));
   await copyCollection('inventory');
   await copyCollection('suppliers');
   await copyCollection('assemblies');
   await copyCollection('system_settings', (d, id) => (id === 'maintenance' ? { ...d, isSuspended: false } : d));
 
-  // Preventivi (se presenti) + clienti ricavati dai preventivi
-  const quotes = await copyCollection('quotes');
+  // Preventivi (se presenti) + clienti ricavati dai preventivi (id fisso: niente doppioni se rilanci)
+  const customerKey = (name) => String(name || '').trim().toLowerCase();
+  const customerId = (name) => `da-preventivo-${createHash('sha1').update(customerKey(name)).digest('hex').slice(0, 16)}`;
+  const rawQuotes = (await srcDb.collection('quotes').get()).docs.map((d) => ({ id: d.id, ...rewrite(d.data()) }));
   const customers = new Map();
-  for (const q of quotes) {
-    const key = String(q.customerName || '').trim().toLowerCase();
+  for (const q of rawQuotes) {
+    const key = customerKey(q.customerName);
     if (!key || customers.has(key)) continue;
-    customers.set(key, { quoteIds: [], data: {
+    customers.set(key, {
       name: q.customerName.trim(), email: q.customerEmail || '', phone: q.customerPhone || '', address: q.customerAddress || '',
       taxId: q.customerTaxId || '', country: 'Italia',
       searchKey: [q.customerName, q.customerEmail, q.customerPhone, q.customerTaxId].filter(Boolean).join(' ').toLowerCase(),
-      createdAt: q.createdAt || new Date().toISOString(), updatedAt: new Date().toISOString(), createdBy: q.createdBy || '',
-    } });
+      createdAt: q.createdAt || new Date().toISOString(), updatedAt: q.createdAt || new Date().toISOString(), createdBy: q.createdBy || '',
+    });
   }
-  for (const q of quotes) customers.get(String(q.customerName || '').trim().toLowerCase())?.quoteIds.push(q.id);
-  for (const { data, quoteIds } of customers.values()) {
-    if (DRY) continue;
-    const ref = dstDb.collection('customers').doc();
-    await ref.set(data);
-    await Promise.all(quoteIds.map((id) => dstDb.collection('quotes').doc(id).update({ customerId: ref.id })));
+  let newCustomers = 0;
+  for (const [key, data] of customers) {
+    const ref = dstDb.collection('customers').doc(customerId(key));
+    if ((await ref.get()).exists) continue;
+    if (!DRY) await ref.set(data);
+    newCustomers++;
   }
-  log(`✓ clienti creati dai preventivi: ${customers.size}`);
+  log(`✓ clienti ricavati dai preventivi: ${newCustomers} nuovi`);
+  const quotes = await copyCollection('quotes', (d) => (customerKey(d.customerName) ? { ...d, customerId: customerId(d.customerName) } : d));
 
   // Contatori per la numerazione progressiva
   const maxReg = goods.reduce((m, g) => Math.max(m, Number(g.registrationNumber) || 0), 0);
@@ -244,6 +318,7 @@ const main = async () => {
   log(`✓ prossima registrazione: N° ${maxReg + 1}`);
 
   console.log('\nFatto. Ogni operatore deve riattivare le notifiche sul proprio telefono dalla nuova app.');
+  console.log('Puoi rilanciare lo script quando vuoi: copia solo ciò che è cambiato nella 3.0.');
 };
 
 main().catch((e) => { console.error('\nMigrazione interrotta:', e.message); process.exit(1); });

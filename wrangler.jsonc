@@ -1,0 +1,25 @@
+// Configurazione Cloudflare (piano gratuito): app + backend in un solo Worker
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "cicli-drigani",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "observability": { "enabled": true },
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/files/*"]
+  },
+  "r2_buckets": [
+    { "binding": "FILES", "bucket_name": "cicli-drigani-file" }
+  ],
+  "vars": {
+    // Scritti da installa.sh
+    "FIREBASE_PROJECT_ID": "cicli-drigani-gestionale",
+    "ADMIN_EMAILS": "garanzieciclidrigani@gmail.com",
+    "GEMINI_MODEL": "gemini-3.8-flash"
+  }
+  // Segreti (npx wrangler secret put …): GOOGLE_SERVICE_ACCOUNT, GEMINI_API_KEY, MIGRATION_TOKEN
+}

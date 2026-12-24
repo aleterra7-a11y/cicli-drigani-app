@@ -1,9 +1,10 @@
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, lazy, Suspense } from 'react';
 import { ActionType, GoodsItem, GoodsType, HistoryLog } from '../lib/types';
 import { DownloadIcon, UploadIcon, ArrowLeftIcon, BarcodeIcon, ClockIcon, ChevronDownIcon } from './Icons';
-import BarcodeScannerModal from './BarcodeScannerModal';
 import { getActionVisuals, humanizeDetails, STATUS_LABELS } from '../utils/actions';
+
+const BarcodeScannerModal = lazy(() => import('./BarcodeScannerModal'));
 
 interface SearchResultsProps {
   results: GoodsItem[];
@@ -236,16 +237,18 @@ const SearchResults: React.FC<SearchResultsProps> = ({ results, query, logs = []
         </div>
       </div>
 
-      {onSearch && (
-        <BarcodeScannerModal
-          isOpen={isScannerOpen}
-          onClose={() => setIsScannerOpen(false)}
-          onScan={(code) => {
-            onSearch(code);
-          }}
-          title="Nuova Scansione Codice a Barre"
-          subtitle="Inquadra il codice dell'articolo o della confezione"
-        />
+      {onSearch && isScannerOpen && (
+        <Suspense fallback={null}>
+          <BarcodeScannerModal
+            isOpen={isScannerOpen}
+            onClose={() => setIsScannerOpen(false)}
+            onScan={(code) => {
+              onSearch(code);
+            }}
+            title="Nuova Scansione Codice a Barre"
+            subtitle="Inquadra il codice dell'articolo o della confezione"
+          />
+        </Suspense>
       )}
     </>
   );

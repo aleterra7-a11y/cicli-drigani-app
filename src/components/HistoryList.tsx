@@ -12,6 +12,7 @@ import { getActionVisuals, humanizeDetails } from '../utils/actions';
 import { detectCarrier } from '../utils/tracking';
 
 const ITEMS_PER_PAGE = 25;
+const EMPTY_LOGS: HistoryLog[] = [];
 
 // Helper function to safely parse dates from Firestore (Strings or Timestamps)
 const ensureDate = (dateVal: any): Date => {
@@ -136,18 +137,12 @@ interface HistoryItemProps {
     onPromoteToInventory?: (item: GoodsItem) => void;
     onUpdatePhotoQuickNotes: (itemId: string, photoIndex: number, quickNotes: string) => Promise<void>;
     onEdit: (item: GoodsItem) => void;
-    logs: HistoryLog[];
+    itemLogs: HistoryLog[];
 }
 
-const HistoryItem: React.FC<HistoryItemProps> = ({ item, onUpdateStatus, onPromoteToInventory, onUpdatePhotoQuickNotes, onEdit, logs }) => {
+const HistoryItem: React.FC<HistoryItemProps> = React.memo(({ item, onUpdateStatus, onPromoteToInventory, onUpdatePhotoQuickNotes, onEdit, itemLogs }) => {
     const isIncoming = item.type === GoodsType.INCOMING;
     const [isHistoryExpanded, setIsHistoryExpanded] = useState(false);
-    
-    const itemLogs = useMemo(() => {
-        return logs
-            .filter(l => l.itemId === item.id)
-            .sort((a, b) => ensureDate(b.timestamp).getTime() - ensureDate(a.timestamp).getTime());
-    }, [logs, item.id]);
     
     const [undoConfig, setUndoConfig] = useState<{
         targetStatus: GoodsStatus;
@@ -465,7 +460,7 @@ const HistoryItem: React.FC<HistoryItemProps> = ({ item, onUpdateStatus, onPromo
                                                     onClick={() => setGalleryConfig({ startIndex: index })}
                                                     className="relative flex-shrink-0 w-20 h-20 rounded-xl overflow-hidden border-2 border-slate-100 hover:border-slate-300 transition-all shadow-sm"
                                                 >
-                                                    <img src={photo.thumbnailSrc || photo.src} alt="" className="w-full h-full object-cover" />
+                                                    <img src={photo.thumbnailSrc || photo.src} alt="" loading="lazy" decoding="async" className="w-full h-full object-cover" />
                                                     {photo.quickNotes && <div className="absolute top-0 right-0 w-2.5 h-2.5 bg-slate-900 rounded-full border-2 border-white m-1" title="Ha note"></div>}
                                                 </button>
                                             ))}
@@ -559,7 +554,7 @@ const HistoryItem: React.FC<HistoryItemProps> = ({ item, onUpdateStatus, onPromo
             </div>
         </>
     );
-};
+});
 
 interface HistoryListProps {
   items: GoodsItem[];
@@ -640,6 +635,22 @@ const HistoryList: React.FC<HistoryListProps> = ({ items, type, onUpdateStatus, 
     setFilterByStatus(initialFilterStatus || 'ALL');
     setCurrentPage(1);
   }, [initialFilterStatus]);
+
+  const logsByItemId = useMemo(() => {
+    const map = new Map<string, HistoryLog[]>();
+    logs.forEach((log) => {
+      if (!log.itemId) return;
+      const existing = map.get(log.itemId);
+      if (existing) existing.push(log);
+      else map.set(log.itemId, [log]);
+    });
+    map.forEach((list) => {
+      if (list.length > 1) {
+        list.sort((a, b) => ensureDate(b.timestamp).getTime() - ensureDate(a.timestamp).getTime());
+      }
+    });
+    return map;
+  }, [logs]);
 
   const processedItems = useMemo(() => {
     return items
@@ -772,7 +783,7 @@ const HistoryList: React.FC<HistoryListProps> = ({ items, type, onUpdateStatus, 
                         onPromoteToInventory={onPromoteToInventory} 
                         onUpdatePhotoQuickNotes={onUpdatePhotoQuickNotes} 
                         onEdit={onEdit} 
-                        logs={logs}
+                        itemLogs={logsByItemId.get(item.id) || EMPTY_LOGS}
                     />
                 ))
             ) : (

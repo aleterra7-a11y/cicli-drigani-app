@@ -1,10 +1,11 @@
 
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, lazy, Suspense } from 'react';
 import { GoodsType, GoodsItem, GoodsStatus, Photo } from '../lib/types';
 import { CameraIcon, UploadFileIcon, CloseIcon, DocumentTextIcon, FilePdfIcon, FileWordIcon, CheckCircleIcon, ExclamationTriangleIcon, BarcodeIcon } from './Icons';
 import CameraCapture from './CameraCapture';
-import BarcodeScannerModal from './BarcodeScannerModal';
 import { fileToDataUrl, createThumbnail, dataURLtoFile } from '../utils/file';
+
+const BarcodeScannerModal = lazy(() => import('./BarcodeScannerModal'));
 import { useToast } from '../contexts/ToastContext';
 import { detectCarrier, CARRIERS, generateCarrierUrl } from '../utils/tracking';
 // Fix: Use named import for extractTextFromDocument as it is not a default export in utils/gemini.ts
@@ -441,13 +442,17 @@ const GoodsForm: React.FC<GoodsFormProps> = ({ type, onSave, onCancel, isSaving,
         />
       )}
 
-      <BarcodeScannerModal
-        isOpen={isBarcodeScannerOpen}
-        onClose={() => setIsBarcodeScannerOpen(false)}
-        onScan={handleBarcodeScanned}
-        title={isIncoming ? "Scansiona Codice a Barre in Entrata" : "Scansiona Codice a Barre"}
-        subtitle="Inquadra il codice a barre o QR code dell'articolo/collo"
-      />
+      {isBarcodeScannerOpen && (
+        <Suspense fallback={null}>
+          <BarcodeScannerModal
+            isOpen={isBarcodeScannerOpen}
+            onClose={() => setIsBarcodeScannerOpen(false)}
+            onScan={handleBarcodeScanned}
+            title={isIncoming ? "Scansiona Codice a Barre in Entrata" : "Scansiona Codice a Barre"}
+            subtitle="Inquadra il codice a barre o QR code dell'articolo/collo"
+          />
+        </Suspense>
+      )}
 
       {documentToPreview && (
           <DocumentPreviewModal 

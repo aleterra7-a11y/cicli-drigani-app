@@ -144,7 +144,7 @@ const Header: React.FC<HeaderProps> = ({
                 <NotificationManager />
                 
                 {/* Notifications */}
-                <div className="relative">
+                <div className="sm:relative">
                     <button onClick={onBellClick} className="p-2 rounded-xl text-slate-600 bg-white hover:bg-slate-50 border border-slate-200 shadow-sm transition-all relative">
                         <BellIcon className="w-5 h-5" />
                         {unreadCount > 0 && (

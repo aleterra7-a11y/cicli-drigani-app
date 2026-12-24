@@ -7,13 +7,14 @@ import {
   addDoc, collection, deleteDoc, doc, getDocs, query, runTransaction, setDoc,
   updateDoc, where, writeBatch, deleteField,
 } from 'firebase/firestore';
-import { deleteObject, getDownloadURL, ref, uploadBytes, uploadString } from 'firebase/storage';
-import { db, storage } from './firebase';
+import { db } from './firebase';
+import { deleteFile, notifyLog, uploadFile } from './api';
 import {
   ActionType, AssemblyItem, AssemblyStatus, Customer, Document, GoodsItem, GoodsStatus,
   GoodsType, InventoryItem, LogItemType, Photo, Quote, QuoteStatus,
 } from './types';
 import { quoteLabel } from '../utils/quotes';
+import { createThumbnail } from '../utils/file';
 
 export interface Actor {
   email: string;
@@ -37,29 +38,43 @@ export const logAction = async (
   actor: Actor, itemId: string, itemParty: string, itemType: LogItemType, action: ActionType, details: string,
 ) => {
   try {
-    await addDoc(collection(db, 'historyLogs'), {
+    const r = await addDoc(collection(db, 'historyLogs'), {
       itemId, itemParty, itemType, action, details,
       user: actor.email,
       userName: actor.name,
       timestamp: nowIso(),
     });
+    notifyLog(r.id);
   } catch (e) {
     console.error('Errore registrazione storico', e);
   }
 };
 
 // ---------------------------------------------------------------------------
+// Eliminazioni: insieme al documento scriviamo una "lapide" in deletions,
+// così gli altri dispositivi lo tolgono dalla loro copia locale (vedi sync.ts)
+// ---------------------------------------------------------------------------
+
+const deleteSynced = async (col: string, id: string) => {
+  const b = writeBatch(db);
+  b.delete(doc(db, col, id));
+  b.set(doc(collection(db, 'deletions')), { col, ids: [id], at: nowIso() });
+  await b.commit();
+};
+
+// ---------------------------------------------------------------------------
 // File (foto e documenti)
 // ---------------------------------------------------------------------------
 
-const isStorageUrl = (url?: string) => !!url && url.includes('firebasestorage');
+const isStorageUrl = (url?: string) => !!url && url.startsWith('/files/');
 
 /** Carica una foto se è ancora un data URL locale, altrimenti la lascia com'è. */
 const uploadPhotoIfNeeded = async (dataUrl: string, folder: string, name: string) => {
   if (!dataUrl || !dataUrl.startsWith('data:')) return dataUrl;
-  const r = ref(storage, `${folder}/${name}_${Date.now()}.jpg`);
-  await uploadString(r, dataUrl, 'data_url');
-  return getDownloadURL(r);
+  // Originali ridotti a max 2000 px (leggibili anche per etichette e DDT): occupano ~3-4 volte meno spazio
+  const src = name.includes('original') ? await createThumbnail(dataUrl, 2000, 2000, 0.82) : dataUrl;
+  const blob = await (await fetch(src)).blob();
+  return uploadFile(blob, folder, `${name}.jpg`);
 };
 
 export const uploadPhotos = async (photos: Photo[], folder: string, prefix = ''): Promise<Photo[]> =>
@@ -71,15 +86,13 @@ export const uploadPhotos = async (photos: Photo[], folder: string, prefix = '')
 
 export const uploadDocuments = async (files: File[], folder: string): Promise<Document[]> =>
   Promise.all(files.map(async (file) => {
-    const safeName = file.name.replace(/[^\w.\-]+/g, '_');
-    const r = ref(storage, `${folder}/${Date.now()}_${safeName}`);
-    await uploadBytes(r, file, { contentType: file.type || 'application/octet-stream' });
-    return { name: file.name, url: await getDownloadURL(r), type: file.type || 'application/octet-stream' };
+    const url = await uploadFile(file, folder, file.name);
+    return { name: file.name, url, type: file.type || 'application/octet-stream' };
   }));
 
 const deleteFileByUrl = async (url?: string) => {
   if (!isStorageUrl(url)) return;
-  try { await deleteObject(ref(storage, url!)); } catch { /* già eliminato */ }
+  try { await deleteFile(url!); } catch { /* già eliminato */ }
 };
 
 const deleteAttachments = async (photos: Photo[] = [], documents: Document[] = []) => {
@@ -264,7 +277,7 @@ export const updateGoods = async (actor: Actor, item: GoodsItem, e: GoodsEdit): 
 };
 
 export const deleteGoods = async (actor: Actor, item: GoodsItem) => {
-  await deleteDoc(doc(db, 'goods', item.id));
+  await deleteSynced('goods', item.id);
   await deleteAttachments(item.photos, item.documents);
   await logAction(actor, item.id, item.party, item.type, ActionType.ITEM_DELETED, 'eliminato definitivamente la registrazione');
 };
@@ -330,7 +343,7 @@ export const updateInventoryPriceByAi = async (actor: Actor, item: InventoryItem
 };
 
 export const deleteInventoryItem = async (actor: Actor, item: InventoryItem) => {
-  await deleteDoc(doc(db, 'inventory', item.id));
+  await deleteSynced('inventory', item.id);
   await logAction(actor, item.id, item.description, 'INVENTORY', ActionType.ITEM_DELETED, `eliminato articolo ${item.description}`);
 };
 
@@ -339,19 +352,28 @@ export const addSupplier = (name: string) => setDoc(doc(db, 'suppliers', name), 
 export const deleteSupplier = async (name: string) => {
   const snap = await getDocs(query(collection(db, 'inventory'), where('supplier', '==', name)));
   // Batch da max 500 operazioni
-  const refs = [...snap.docs.map((d) => d.ref), doc(db, 'suppliers', name)];
-  for (let i = 0; i < refs.length; i += 450) {
+  const refs = snap.docs.map((d) => d.ref);
+  for (let i = 0; i < refs.length; i += 400) {
+    const chunk = refs.slice(i, i + 400);
     const b = writeBatch(db);
-    refs.slice(i, i + 450).forEach((r) => b.delete(r));
+    chunk.forEach((r) => b.delete(r));
+    b.set(doc(collection(db, 'deletions')), { col: 'inventory', ids: chunk.map((r) => r.id), at: nowIso() });
     await b.commit();
   }
+  await deleteDoc(doc(db, 'suppliers', name));
 };
 
 export const renameSupplier = async (oldName: string, newName: string) => {
   const snap = await getDocs(query(collection(db, 'inventory'), where('supplier', '==', oldName)));
+  const now = nowIso();
+  // Batch da max 500 operazioni: fornitori come Winora hanno migliaia di articoli
+  for (let i = 0; i < snap.docs.length; i += 450) {
+    const b = writeBatch(db);
+    snap.docs.slice(i, i + 450).forEach((d) => b.update(d.ref, { supplier: newName, lastUpdated: now }));
+    await b.commit();
+  }
   const b = writeBatch(db);
   b.set(doc(db, 'suppliers', newName), { name: newName });
-  snap.docs.forEach((d) => b.update(d.ref, { supplier: newName }));
   b.delete(doc(db, 'suppliers', oldName));
   await b.commit();
 };
@@ -422,7 +444,7 @@ export const saveAssembly = async (
 };
 
 export const deleteAssembly = async (actor: Actor, item: AssemblyItem) => {
-  await deleteDoc(doc(db, 'assemblies', item.id));
+  await deleteSynced('assemblies', item.id);
   await deleteAttachments(item.photos, item.documents);
   await logAction(actor, item.id, item.bikeBrandModel, 'ASSEMBLY', ActionType.ASSEMBLY_DELETED, `eliminato montaggio di ${item.customerOrOrder}`);
 };
@@ -459,7 +481,7 @@ export const saveCustomer = async (actor: Actor, draft: CustomerDraft, existing?
 };
 
 export const deleteCustomer = async (actor: Actor, c: Customer) => {
-  await deleteDoc(doc(db, 'customers', c.id));
+  await deleteSynced('customers', c.id);
   await logAction(actor, c.id, c.name, 'CUSTOMER', ActionType.CUSTOMER_DELETED, `eliminato cliente ${c.name}`);
 };
 
@@ -494,7 +516,7 @@ export const saveQuote = async (actor: Actor, draft: QuoteDraft, existing?: Quot
 };
 
 export const deleteQuote = async (actor: Actor, q: Quote) => {
-  await deleteDoc(doc(db, 'quotes', q.id));
+  await deleteSynced('quotes', q.id);
   await logAction(actor, q.id, q.customerName, 'QUOTE', ActionType.QUOTE_DELETED, `eliminato preventivo ${quoteLabel(q)}`);
 };
 

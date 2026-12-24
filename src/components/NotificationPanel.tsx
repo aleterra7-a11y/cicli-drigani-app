@@ -11,14 +11,14 @@ interface NotificationPanelProps {
 
 const NotificationPanel: React.FC<NotificationPanelProps> = ({ logs, onClose, onNotificationClick }) => {
   return (
-    <div className="absolute top-full right-0 mt-2 w-80 sm:w-96 bg-white rounded-lg shadow-2xl border border-gray-200 z-50 max-h-[70vh] flex flex-col">
-      <div className="flex justify-between items-center p-3 border-b border-gray-200">
+    <div className="absolute top-full max-sm:left-3 max-sm:right-3 sm:right-0 sm:w-96 mt-2 bg-white rounded-xl shadow-2xl border border-gray-200 z-50 max-h-[72dvh] sm:max-h-[70vh] flex flex-col overflow-hidden">
+      <div className="flex justify-between items-center p-3 border-b border-gray-200 shrink-0">
         <h3 className="font-semibold text-gray-800">Notifiche</h3>
-        <button onClick={onClose} className="text-gray-400 hover:text-gray-700">
+        <button onClick={onClose} className="p-1 text-gray-400 hover:text-gray-700 rounded-lg cursor-pointer" aria-label="Chiudi notifiche">
             <CloseIcon className="w-5 h-5" />
         </button>
       </div>
-      <div className="overflow-y-auto">
+      <div className="overflow-y-auto overscroll-contain">
         {logs.length > 0 ? (
           <ul className="divide-y divide-gray-100">
             {logs.slice(0, 20).map(log => { // Show latest 20
@@ -34,8 +34,8 @@ const NotificationPanel: React.FC<NotificationPanelProps> = ({ logs, onClose, on
                     <div className="flex-shrink-0 w-8 h-8 flex items-center justify-center rounded-full bg-gray-100 mt-0.5">
                       {icon}
                     </div>
-                    <div className="flex-grow">
-                      <p className="text-sm text-gray-700 leading-snug">
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm text-gray-700 leading-snug break-words">
                         <span className="font-semibold">{userName}</span> {verb} <span className="font-semibold">{log.itemParty}</span>.
                       </p>
                       {log.details && (

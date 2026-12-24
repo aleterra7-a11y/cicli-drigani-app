@@ -9,8 +9,7 @@ import Login from './components/Login';
 import Skeleton from './components/Skeleton';
 import { GoodsType } from './lib/types';
 import DashboardPage from './pages/DashboardPage';
-import { httpsCallable } from 'firebase/functions';
-import { functions } from './lib/firebase';
+import { api } from './lib/api';
 
 // Pagine secondarie caricate solo quando servono: apertura più veloce su telefono
 const GoodsListPage = lazy(() => import('./pages/GoodsListPage'));
@@ -55,7 +54,7 @@ const PendingScreen: React.FC = () => {
   const claim = async () => {
     setBusy(true); setMsg('');
     try {
-      await httpsCallable(functions, 'claimFirstAdmin')();
+      await api('/api/claim-admin');
       await user?.getIdToken(true);
       window.location.reload();
     } catch (e: any) {

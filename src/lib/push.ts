@@ -1,7 +1,7 @@
 import { arrayUnion, doc, setDoc } from 'firebase/firestore';
 import { getToken, onMessage } from 'firebase/messaging';
-import { httpsCallable } from 'firebase/functions';
-import { db, functions, getMessagingInstance, VAPID_KEY } from './firebase';
+import { api } from './api';
+import { db, getMessagingInstance, VAPID_KEY } from './firebase';
 
 export type PushStatus =
   | 'granted'          // attive su questo dispositivo
@@ -60,5 +60,4 @@ export const listenForeground = async (cb: (title: string, body: string, link?: 
   return onMessage(messaging, (p) => cb(p.notification?.title || '', p.notification?.body || '', p.data?.link));
 };
 
-export const sendTestPush = () =>
-  httpsCallable<void, { sent: number; failed: number }>(functions, 'sendTestPush')().then((r) => r.data);
+export const sendTestPush = () => api<{ sent: number; failed: number }>('/api/test-push');

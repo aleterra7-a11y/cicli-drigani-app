@@ -16,12 +16,12 @@ declare const self: ServiceWorkerGlobalScope;
 cleanupOutdatedCaches();
 precacheAndRoute(self.__WB_MANIFEST);
 
-// Tutte le pagine dell'app → index.html (tranne le chiamate a Firebase)
-registerRoute(new NavigationRoute(createHandlerBoundToURL('/index.html'), { denylist: [/^\/__/] }));
+// Tutte le pagine dell'app → index.html (tranne server e file)
+registerRoute(new NavigationRoute(createHandlerBoundToURL('/index.html'), { denylist: [/^\/__/, /^\/api\//, /^\/files\//] }));
 
 // Foto e documenti: cache con scadenza, così le schede si riaprono anche senza rete
 registerRoute(
-  ({ url }) => url.hostname === 'firebasestorage.googleapis.com',
+  ({ url }) => url.origin === self.location.origin && url.pathname.startsWith('/files/'),
   new CacheFirst({ cacheName: 'allegati', plugins: [new ExpirationPlugin({ maxEntries: 400, maxAgeSeconds: 30 * 24 * 3600 })] }),
 );
 registerRoute(

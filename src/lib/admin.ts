@@ -1,12 +1,11 @@
-import { httpsCallable } from 'firebase/functions';
-import { functions } from './firebase';
+import { api } from './api';
 import type { UserRole } from './types';
 
 export const adminCreateUser = (data: { email: string; displayName: string; role: UserRole }) =>
-  httpsCallable<typeof data, { uid: string; resetLink: string }>(functions, 'adminCreateUser')(data).then((r) => r.data);
+  api<{ uid: string; resetLink: string }>('/api/admin/create-user', data);
 
 export const adminUpdateUser = (data: { uid: string; role?: UserRole; active?: boolean; displayName?: string }) =>
-  httpsCallable<typeof data, { ok: true }>(functions, 'adminUpdateUser')(data).then((r) => r.data);
+  api<{ ok: true }>('/api/admin/update-user', data);
 
 export const adminResetLink = (data: { uid: string }) =>
-  httpsCallable<typeof data, { resetLink: string }>(functions, 'adminResetLink')(data).then((r) => r.data);
+  api<{ resetLink: string }>('/api/admin/reset-link', data);

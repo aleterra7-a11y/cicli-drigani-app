@@ -3,10 +3,11 @@ import { collection, doc, onSnapshot, setDoc } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import type { OnlineUser } from '../lib/types';
 
-const HEARTBEAT_MS = 30_000;
-const ONLINE_WINDOW_MS = 90_000;
+// Battito lento: ogni scrittura viene letta da tutti gli altri dispositivi aperti
+const HEARTBEAT_MS = 120_000;
+const ONLINE_WINDOW_MS = 300_000;
 
-/** Segna l'utente come online e restituisce chi è attivo adesso (visto negli ultimi 90 secondi). */
+/** Segna l'utente come online e restituisce chi è attivo adesso (visto negli ultimi 5 minuti). */
 export const usePresence = (uid: string | undefined, email: string, displayName: string): OnlineUser[] => {
   const [online, setOnline] = useState<OnlineUser[]>([]);
 

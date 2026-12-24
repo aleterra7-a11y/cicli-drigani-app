@@ -1,7 +1,8 @@
 
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, lazy, Suspense } from 'react';
 import { SearchIcon, BarcodeIcon, ClockIcon, CloseIcon } from './Icons';
-import BarcodeScannerModal from './BarcodeScannerModal';
+
+const BarcodeScannerModal = lazy(() => import('./BarcodeScannerModal'));
 
 interface SearchBarProps {
   onSearch: (query: string) => void;
@@ -225,13 +226,17 @@ const SearchBar: React.FC<SearchBarProps> = ({
         )}
       </div>
 
-      <BarcodeScannerModal
-        isOpen={isScannerOpen}
-        onClose={() => setIsScannerOpen(false)}
-        onScan={handleBarcodeScanned}
-        title="Cerca tramite Codice a Barre"
-        subtitle="Inquadra il codice a barre o QR code per cercare"
-      />
+      {isScannerOpen && (
+        <Suspense fallback={null}>
+          <BarcodeScannerModal
+            isOpen={isScannerOpen}
+            onClose={() => setIsScannerOpen(false)}
+            onScan={handleBarcodeScanned}
+            title="Cerca tramite Codice a Barre"
+            subtitle="Inquadra il codice a barre o QR code per cercare"
+          />
+        </Suspense>
+      )}
     </>
   );
 };

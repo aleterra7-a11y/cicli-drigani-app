@@ -83,6 +83,15 @@ service cloud.firestore {
       allow update, delete: if isAdmin();
     }
 
+    // "Lapidi" delle eliminazioni, per la sincronizzazione a delta sui dispositivi
+    match /deletions/{id} {
+      allow read: if active();
+      allow create: if active()
+        && request.resource.data.col in ['goods', 'inventory', 'assemblies', 'quotes', 'customers']
+        && request.resource.data.ids is list && request.resource.data.ids.size() <= 500;
+      allow update, delete: if isAdmin();
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }
