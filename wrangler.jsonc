@@ -13,6 +13,8 @@
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/api/*", "/files/*"]
   },
+  // Controllo giornaliero dello spazio foto (alle 7:41 ora italiana d'inverno)
+  "triggers": { "crons": ["41 6 * * *"] },
   "r2_buckets": [
     { "binding": "FILES", "bucket_name": "cicli-drigani-file" }
   ],

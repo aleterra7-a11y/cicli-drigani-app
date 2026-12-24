@@ -10,7 +10,7 @@ import { useActor } from '../hooks/useActor';
 import { setMaintenance, updateMyProfile } from '../lib/ops';
 import { usePresence } from '../hooks/usePresence';
 import { GoodsType, ROLE_LABELS, type HistoryLog } from '../lib/types';
-import { BoxIcon, LogoIcon, BellIcon, UserIcon, ArrowLeftIcon, WrenchIcon, HistoryIcon } from '../components/Icons';
+import { ArchiveIcon, BoxIcon, LogoIcon, BellIcon, UserIcon, ArrowLeftIcon, WrenchIcon, HistoryIcon } from '../components/Icons';
 import { HomeIcon, OutIcon, InIcon, QuoteIcon, MoreIcon, UsersIcon, ContactIcon } from '../components/NavIcons';
 import NotificationPanel from '../components/NotificationPanel';
 import NotificationManager from '../components/NotificationManager';
@@ -19,6 +19,7 @@ import MaintenanceScreen from '../components/MaintenanceScreen';
 import Skeleton from '../components/Skeleton';
 import Modal from '../components/Modal';
 import { HIDDEN_PATHS } from '../lib/features';
+import { useStorageStats } from '../pages/StoragePage';
 
 const visible = <T extends { to: string }>(list: T[]) => list.filter((l) => !HIDDEN_PATHS.includes(l.to));
 
@@ -121,7 +122,11 @@ const AppLayout: React.FC = () => {
   }
 
   const isHome = location.pathname === '/';
-  const moreLinks = can('users.manage') ? [...MORE_LINKS, { to: '/utenti', label: 'Utenti e ruoli', icon: UsersIcon }] : MORE_LINKS;
+  const moreLinks = can('users.manage')
+    ? [...MORE_LINKS, { to: '/utenti', label: 'Utenti e ruoli', icon: UsersIcon }, { to: '/spazio', label: 'Spazio e pulizia', icon: ArchiveIcon }]
+    : MORE_LINKS;
+  const storage = useStorageStats(can('users.manage'));
+  const storageAlert = !!storage && storage.bytes >= storage.alertBytes;
   const toggleMaintenance = async (on: boolean) => {
     try {
       await setMaintenance(actor, on);
@@ -138,6 +143,12 @@ const AppLayout: React.FC = () => {
           <span>MANUTENZIONE ATTIVA: gli altri utenti vedono la schermata di blocco.</span>
           <button onClick={() => toggleMaintenance(false)} className="px-3 py-1 bg-slate-950 text-white rounded-lg uppercase">Riattiva</button>
         </div>
+      )}
+
+      {storageAlert && (
+        <NavLink to="/spazio" className="block bg-amber-500 text-slate-950 px-4 py-2 text-xs font-bold">
+          Spazio foto quasi pieno: {(storage!.bytes / 1024 ** 3).toFixed(1)} GB su 10 GB gratuiti → tocca qui per liberarne
+        </NavLink>
       )}
 
       {needRefresh && (

@@ -379,6 +379,52 @@ const serveFile = async (env: Env, key: string, req: Request) => {
 };
 
 // ---------------------------------------------------------------------------
+// Spazio foto/documenti (R2): controllo giornaliero e avviso agli amministratori
+// ---------------------------------------------------------------------------
+
+const GB = 1024 ** 3;
+const FREE_BYTES = 10 * GB;       // limite gratuito di Cloudflare R2
+const ALERT_BYTES = 8 * GB;       // da qui avvisiamo gli admin
+
+const computeStorage = async (env: Env) => {
+  let bytes = 0;
+  let objects = 0;
+  let cursor: string | undefined;
+  do {
+    const page = await env.FILES.list({ cursor, limit: 1000 });
+    page.objects.forEach((o) => { bytes += o.size; objects++; });
+    cursor = page.truncated ? page.cursor : undefined;
+  } while (cursor);
+
+  const sa = parseServiceAccount(env.GOOGLE_SERVICE_ACCOUNT);
+  const fs = new Firestore(sa, env.FIREBASE_PROJECT_ID);
+  const prev = await fs.get('system_settings/storage');
+  const now = new Date().toISOString();
+  const stats: Record<string, unknown> = { bytes, objects, checkedAt: now, freeBytes: FREE_BYTES, alertBytes: ALERT_BYTES };
+
+  // Avviso push agli admin, al massimo una volta a settimana
+  const lastAlert = prev?.lastAlertAt ? new Date(String(prev.lastAlertAt)).getTime() : 0;
+  if (bytes >= ALERT_BYTES && Date.now() - lastAlert > 7 * 24 * 3600 * 1000) {
+    const [users, tokens] = await Promise.all([fs.list('users'), fs.list('fcmTokens')]);
+    const adminIds = new Set(users.filter((u) => u.data.active && u.data.role === 'admin').map((u) => u.id));
+    const targets: Target[] = [];
+    tokens.forEach(({ id, data }) => {
+      if (adminIds.has(id) && Array.isArray(data.tokens)) (data.tokens as string[]).slice(-3).forEach((token) => targets.push({ uid: id, token }));
+    });
+    if (targets.length) {
+      await sendToTargets(env, targets, {
+        title: '⚠️ Spazio foto quasi pieno',
+        body: `Usati ${(bytes / GB).toFixed(1)} GB su 10 GB gratuiti. Apri "Spazio e pulizia" per liberarne.`,
+        link: '/spazio', tag: 'spazio',
+      });
+    }
+    stats.lastAlertAt = now;
+  }
+  await fs.merge('system_settings/storage', stats);
+  return stats;
+};
+
+// ---------------------------------------------------------------------------
 // Accesso per la migrazione
 // ---------------------------------------------------------------------------
 
@@ -458,6 +504,10 @@ export default {
         ctx.waitUntil(handleNotify(env, caller, String(body.logId || '')).catch((e) => console.error('notify', e)));
         return json({ queued: true }, 202);
       }
+      if (path === '/api/admin/storage-refresh' && req.method === 'POST') {
+        requireAdmin(caller);
+        return json(await computeStorage(env));
+      }
       if (path.startsWith('/api/admin/') && req.method === 'POST') {
         return json(await handleAdmin(env, caller, path.slice('/api/admin/'.length), body, url.origin));
       }
@@ -475,5 +525,10 @@ export default {
       console.error(e);
       return json({ error: 'Errore del server. Riprova tra poco.' }, 500);
     }
+  },
+
+  // Controllo giornaliero dello spazio (Cron Trigger, gratuito)
+  async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext) {
+    ctx.waitUntil(computeStorage(env).then((s) => console.log('spazio', s)).catch((e) => console.error('spazio', e)));
   },
 } satisfies ExportedHandler<Env>;

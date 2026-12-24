@@ -22,6 +22,7 @@ const CustomersPage = lazy(() => import('./pages/CustomersPage'));
 const HistoryPage = lazy(() => import('./pages/HistoryPage'));
 const SearchPage = lazy(() => import('./pages/SearchPage'));
 const UsersPage = lazy(() => import('./pages/UsersPage'));
+const StoragePage = lazy(() => import('./pages/StoragePage'));
 const ProfilePage = lazy(() => import('./pages/ProfilePage'));
 
 export const routes = [
@@ -41,6 +42,7 @@ export const routes = [
       { path: 'storico', element: <HistoryPage /> },
       { path: 'cerca', element: <SearchPage /> },
       { path: 'utenti', element: <UsersPage /> },
+      { path: 'spazio', element: <StoragePage /> },
       { path: 'profilo', element: <ProfilePage /> },
       { path: '*', element: <Navigate to="/" replace /> },
     ],
