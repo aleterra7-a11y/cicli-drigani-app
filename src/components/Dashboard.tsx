@@ -134,14 +134,14 @@ const NavActionCard = React.memo(({
     incoming: {
       card: 'bg-white border-slate-200',
       title: 'text-slate-900',
-      iconContainer: 'bg-slate-900 border-slate-900 text-white',
+      iconContainer: 'brand-mark border-transparent',
       button: 'bg-slate-900 hover:bg-black',
     },
     outgoing: {
       card: 'bg-white border-slate-200',
       title: 'text-slate-900',
-      iconContainer: 'bg-[#073b4c] border-[#073b4c] text-white',
-      button: 'bg-[#073b4c] hover:bg-[#052d3a]',
+      iconContainer: 'border-transparent text-white bg-linear-to-br from-[#073b4c] to-[#0e7490] shadow-[0_8px_18px_-8px_rgba(7,59,76,0.8)]',
+      button: 'bg-linear-to-br from-[#073b4c] to-[#0b5566] hover:from-[#052d3a] hover:to-[#073b4c]',
     },
     inventory: {
       card: 'bg-zinc-100 border-zinc-300 shadow-inner',
@@ -150,7 +150,7 @@ const NavActionCard = React.memo(({
       button: 'bg-zinc-700 hover:bg-zinc-600',
     },
     assembly: {
-      card: 'bg-[#073b4c]/85 backdrop-blur-sm border-[#0a4a5e]/50',
+      card: 'bg-linear-to-br from-[#073b4c] to-[#0b5566] border-[#0a4a5e]/50',
       title: 'text-white',
       iconContainer: 'bg-[#115e59]/40 border-[#115e59]/50 text-cyan-100',
       button: 'bg-[#155e75] hover:bg-[#164e63]',
@@ -160,7 +160,7 @@ const NavActionCard = React.memo(({
   const currentStyle = styles[variant];
   
   return (
-    <div className={`${currentStyle.card} ${fullWidth ? 'py-2.5 px-4' : 'p-3'} rounded-xl border shadow-sm hover:shadow-md transition-all duration-200 flex ${fullWidth ? 'flex-row items-center justify-between gap-4' : 'flex-col h-full'}`}>
+    <div className={`${currentStyle.card} ${fullWidth ? 'py-2.5 px-4' : 'p-3'} rounded-2xl border shadow-[0_1px_2px_rgba(15,23,42,0.04),0_8px_24px_-16px_rgba(15,23,42,0.18)] hover:shadow-md transition-all duration-200 flex ${fullWidth ? 'flex-row items-center justify-between gap-4' : 'flex-col h-full'}`}>
       
       <button 
         onClick={onTitleClick}
@@ -168,7 +168,7 @@ const NavActionCard = React.memo(({
         className={`flex items-center gap-3 text-left group/header ${fullWidth ? 'mb-0 min-w-0' : 'mb-3 w-full'} ${onTitleClick ? 'cursor-pointer' : 'cursor-default'}`}
         title={onTitleClick ? "Clicca per visualizzare lo storico" : ""}
       >
-        <div className={`${currentStyle.iconContainer} ${fullWidth ? 'p-1.5' : 'p-2'} rounded-lg border shadow-sm flex items-center justify-center transition-transform duration-300 group-hover/header:scale-105 shrink-0`}>
+        <div className={`${currentStyle.iconContainer} ${fullWidth ? 'p-2' : 'p-2.5'} rounded-xl border flex items-center justify-center transition-transform duration-300 group-hover/header:scale-105 shrink-0`}>
           {React.isValidElement(icon) && React.cloneElement(icon as React.ReactElement<any>, { className: `${fullWidth ? 'w-4.5 h-4.5' : 'w-5 h-5'}` })}
         </div>
         <div className="flex flex-col min-w-0">
@@ -628,11 +628,11 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate, logs, goodsItems, inv
         <motion.div 
           initial={{ opacity: 0, scale: 0.95 }}
           animate={{ opacity: 1, scale: 1 }}
-          className="bg-indigo-600/95 text-white py-1.5 px-3 rounded-xl shadow-md flex items-center gap-2 border border-indigo-500"
+          className="relative overflow-hidden bg-linear-to-r from-[#0f172a] via-[#073b4c] to-[#0e7490] text-white py-2 px-3.5 rounded-2xl shadow-[0_10px_24px_-14px_rgba(7,59,76,0.9)] flex items-center gap-2 border border-white/10"
         >
-          <SparklesIcon className="w-3.5 h-3.5 text-indigo-200 shrink-0" />
+          <SparklesIcon className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
           <p className="text-[11px] font-medium leading-tight">
-            <span className="font-extrabold text-indigo-200">Gemini:</span> "{aiSummary.trim()}"
+            <span className="font-extrabold text-cyan-300">Gemini:</span> "{aiSummary.trim()}"
           </p>
         </motion.div>
       )}
