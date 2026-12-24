@@ -18,23 +18,31 @@ import SearchBar from '../components/SearchBar';
 import MaintenanceScreen from '../components/MaintenanceScreen';
 import Skeleton from '../components/Skeleton';
 import Modal from '../components/Modal';
+import { HIDDEN_PATHS } from '../lib/features';
 
-const PRIMARY_TABS: { to: string; label: string; icon: React.FC<{ className?: string }>; end?: boolean }[] = [
+const visible = <T extends { to: string }>(list: T[]) => list.filter((l) => !HIDDEN_PATHS.includes(l.to));
+
+const PRIMARY_TABS: { to: string; label: string; icon: React.FC<{ className?: string }>; end?: boolean }[] = visible([
   { to: '/', label: 'Home', icon: HomeIcon, end: true },
   { to: '/uscite', label: 'Uscite', icon: OutIcon },
   { to: '/entrate', label: 'Entrate', icon: InIcon },
   { to: '/preventivi', label: 'Preventivi', icon: QuoteIcon },
-];
+  { to: '/storico', label: 'Storico', icon: HistoryIcon },
+]).slice(0, 4);
 
-const MORE_LINKS = [
+const MORE_LINKS = visible([
   { to: '/inventario', label: 'Inventario', icon: BoxIcon },
   { to: '/montaggi', label: 'Montaggi', icon: WrenchIcon },
   { to: '/clienti', label: 'Clienti', icon: ContactIcon },
   { to: '/storico', label: 'Storico attività', icon: HistoryIcon },
   { to: '/profilo', label: 'Profilo e notifiche', icon: UserIcon },
-];
+]).filter((l) => !PRIMARY_TABS.some((t) => t.to === l.to));
 
 export const logPath = (log: HistoryLog) => {
+  const path = logPathRaw(log);
+  return HIDDEN_PATHS.some((h) => path.startsWith(h)) ? '/' : path;
+};
+const logPathRaw = (log: HistoryLog) => {
   if (log.itemType === 'QUOTE') return '/preventivi';
   if (log.itemType === 'CUSTOMER') return '/clienti';
   if (log.itemType === 'ASSEMBLY') return '/montaggi';

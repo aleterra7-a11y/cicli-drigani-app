@@ -1,5 +1,6 @@
 
 import React, { useMemo, useState, useEffect, useRef } from 'react';
+import { FEATURES } from '../lib/features';
 import { 
   PlusIcon, ArrowRightIcon, ExclamationTriangleIcon, PencilIcon,
   ClockIcon, CubeIcon, ClipboardCheckIcon, ArchiveIcon, BoxIcon,
@@ -882,7 +883,7 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate, logs, goodsItems, inv
 
       {/* 3. TASTO INVENTARIO & STAMPA FIRMA */}
       <div className="flex flex-col sm:flex-row justify-between items-center bg-white/80 backdrop-blur-sm p-3 px-4 rounded-2xl border border-slate-200 shadow-sm gap-3">
-        <h2 className="text-[9px] font-black text-slate-400 uppercase tracking-widest text-center sm:text-left w-full sm:w-auto">Giacenze & Utilità</h2>
+        <h2 className="text-[9px] font-black text-slate-400 uppercase tracking-widest text-center sm:text-left w-full sm:w-auto">{FEATURES.inventory ? 'Giacenze & Utilità' : 'Utilità'}</h2>
         <div className="flex flex-row gap-2.5 w-full sm:w-auto shrink-0 justify-center">
             {/* STAMPA FIRMA BUTTON */}
             <div className="relative flex items-center gap-1 bg-amber-50 border border-amber-200 hover:bg-amber-100 rounded-xl px-3 py-2 transition-all active:scale-95 shadow-sm group select-none w-1/2 sm:w-auto justify-center cursor-pointer">
@@ -912,18 +913,18 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate, logs, goodsItems, inv
             </div>
 
             {/* INVENTARIO BUTTON */}
-            <button 
+            {FEATURES.inventory && <button 
               onClick={() => onNavigate('INVENTORY')}
               className="flex items-center justify-center gap-2 px-4 py-2 bg-slate-900 border border-slate-800 hover:bg-black text-white rounded-xl text-[10px] font-black transition-all shadow-md uppercase tracking-tighter active:scale-95 w-1/2 sm:w-40 cursor-pointer"
             >
               <BoxIcon className="w-3.5 h-3.5" />
               <span>Inventario</span>
-            </button>
+            </button>}
         </div>
       </div>
 
       {/* 4. PREVENTIVI & MONTAGGI */}
-      <section className="w-full">
+      {FEATURES.quotes && <section className="w-full">
             <NavActionCard 
               title="Preventivi"
               icon={<DocumentTextIcon />}
@@ -933,7 +934,7 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate, logs, goodsItems, inv
               variant="outgoing"
               fullWidth={true}
             />
-      </section>
+      </section>}
       <section className="w-full space-y-3">
             <NavActionCard 
               title="Entrata Merce"
@@ -944,7 +945,7 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate, logs, goodsItems, inv
               variant="incoming"
               fullWidth={true}
             />
-            <NavActionCard 
+            {FEATURES.assemblies && <NavActionCard 
               title="Montaggi"
               icon={<WrenchIcon />}
               onPrimaryClick={() => onNavigate('ASSEMBLY_LIST')}
@@ -952,7 +953,7 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate, logs, goodsItems, inv
               primaryLabel="Lista Montaggi"
               variant="assembly"
               fullWidth={true}
-            />
+            />}
       </section>
 
       {/* 5. STATISTICHE RAPIDE */}

@@ -10,6 +10,7 @@ import Skeleton from './components/Skeleton';
 import { GoodsType } from './lib/types';
 import DashboardPage from './pages/DashboardPage';
 import { api } from './lib/api';
+import { FEATURES } from './lib/features';
 
 // Pagine secondarie caricate solo quando servono: apertura più veloce su telefono
 const GoodsListPage = lazy(() => import('./pages/GoodsListPage'));
@@ -33,9 +34,9 @@ export const routes = [
       { path: 'entrate/nuova', element: <GoodsFormPage type={GoodsType.INCOMING} /> },
       { path: 'uscite', element: <GoodsListPage type={GoodsType.OUTGOING} /> },
       { path: 'uscite/nuova', element: <GoodsFormPage type={GoodsType.OUTGOING} /> },
-      { path: 'inventario', element: <InventoryPage /> },
-      { path: 'montaggi', element: <AssembliesPage /> },
-      { path: 'preventivi', element: <QuotesPage /> },
+      { path: 'inventario', element: FEATURES.inventory ? <InventoryPage /> : <Navigate to="/" replace /> },
+      { path: 'montaggi', element: FEATURES.assemblies ? <AssembliesPage /> : <Navigate to="/" replace /> },
+      { path: 'preventivi', element: FEATURES.quotes ? <QuotesPage /> : <Navigate to="/" replace /> },
       { path: 'clienti', element: <CustomersPage /> },
       { path: 'storico', element: <HistoryPage /> },
       { path: 'cerca', element: <SearchPage /> },

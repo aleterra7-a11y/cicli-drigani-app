@@ -3,9 +3,11 @@ import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
 import { updateMyProfile } from '../lib/ops';
 import { enablePush, getPushStatus, isIOS, sendTestPush, type PushStatus } from '../lib/push';
+import { FEATURES } from '../lib/features';
 import { NOTIFY_CATEGORY_LABELS, ROLE_LABELS, type NotifyCategory } from '../lib/types';
 
-const CATEGORIES = Object.keys(NOTIFY_CATEGORY_LABELS) as NotifyCategory[];
+const CATEGORIES = (Object.keys(NOTIFY_CATEGORY_LABELS) as NotifyCategory[]).filter((c) =>
+  !(c === 'QUOTE' && !FEATURES.quotes) && !(c === 'ASSEMBLY' && !FEATURES.assemblies) && !(c === 'INVENTORY' && !FEATURES.inventory));
 
 const STATUS_TEXT: Record<PushStatus, string> = {
   granted: 'Attive su questo dispositivo',

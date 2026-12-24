@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { collection, limit, onSnapshot, orderBy } from 'firebase/firestore';
 import { syncCollection, syncDeletions, type SyncHandle } from '../lib/sync';
+import { FEATURES } from '../lib/features';
 import { db } from '../lib/firebase';
 import { useAuth } from './AuthContext';
 import { useToast } from './ToastContext';
@@ -69,17 +70,23 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         },
         onError: onErr('storico'),
       }),
-      inventory: syncCollection<InventoryItem>({
-        name: 'inventory', field: 'lastUpdated', onChange: setInventory, onError: onErr('inventario'),
-      }),
-      assemblies: syncCollection<AssemblyItem>({
-        name: 'assemblies', field: 'updatedAt',
-        onChange: (items) => setAssemblies(items.sort(byDesc('createdAt'))), onError: onErr('montaggi'),
-      }),
-      quotes: syncCollection<Quote>({
-        name: 'quotes', field: 'updatedAt',
-        onChange: (items) => setQuotes(items.sort(byDesc('createdAt'))), onError: onErr('preventivi'),
-      }),
+      ...(FEATURES.inventory ? {
+        inventory: syncCollection<InventoryItem>({
+          name: 'inventory', field: 'lastUpdated', onChange: setInventory, onError: onErr('inventario'),
+        }),
+      } : {}),
+      ...(FEATURES.assemblies ? {
+        assemblies: syncCollection<AssemblyItem>({
+          name: 'assemblies', field: 'updatedAt',
+          onChange: (items) => setAssemblies(items.sort(byDesc('createdAt'))), onError: onErr('montaggi'),
+        }),
+      } : {}),
+      ...(FEATURES.quotes ? {
+        quotes: syncCollection<Quote>({
+          name: 'quotes', field: 'updatedAt',
+          onChange: (items) => setQuotes(items.sort(byDesc('createdAt'))), onError: onErr('preventivi'),
+        }),
+      } : {}),
       customers: syncCollection<Customer>({
         name: 'customers', field: 'updatedAt',
         onChange: (items) => setCustomers(items.sort((a, b) => (a.name || '').localeCompare(b.name || ''))), onError: onErr('clienti'),

@@ -42,7 +42,6 @@ export default defineConfig({
         shortcuts: [
           { name: 'Nuova uscita', url: '/uscite/nuova', icons: [{ src: '/manifest-icon-192.png', sizes: '192x192' }] },
           { name: 'Nuova entrata', url: '/entrate/nuova', icons: [{ src: '/manifest-icon-192.png', sizes: '192x192' }] },
-          { name: 'Preventivi', url: '/preventivi', icons: [{ src: '/manifest-icon-192.png', sizes: '192x192' }] },
         ],
       },
       devOptions: { enabled: false },

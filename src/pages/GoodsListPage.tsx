@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { FEATURES } from '../lib/features';
 import { Link, useSearchParams } from 'react-router-dom';
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../lib/firebase';
@@ -56,7 +57,7 @@ const GoodsListPage: React.FC<{ type: GoodsType }> = ({ type }) => {
         onFocusHandled={clearFocus}
         initialFilterStatus={filter}
         onEdit={editGoods}
-        onPromoteToInventory={can('inventory.write') ? receiveGoods : undefined}
+        onPromoteToInventory={FEATURES.inventory && can('inventory.write') ? receiveGoods : undefined}
         onUpdateStatus={async (id, status) => {
           const item = items.find((g) => g.id === id);
           if (!item) return;
