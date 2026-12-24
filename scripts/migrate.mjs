@@ -251,27 +251,38 @@ const migrateFiles = async () => {
   if (!probe.ok) throw new Error(`l'app nuova rifiuta il caricamento dei file (${probe.status} ${await probe.text()}). La chiave GOOGLE_SERVICE_ACCOUNT su Cloudflare è quella del nuovo progetto?`);
   const from = getStorage(src).bucket();
   const [files] = await from.getFiles();
-  let copied = 0, skipped = 0, failed = 0;
+  let copied = 0, skipped = 0, failed = 0, consecutive = 0;
   for (const f of files) {
     if (f.name.endsWith('/')) continue;
     const url = `${appUrl}${fileUrl(f.name)}`;
     const head = await fetch(url, { method: 'HEAD' }).catch(() => null);
     if (head?.ok) { skipped++; continue; }
     if (!DRY) {
-      try {
-        const [buf] = await f.download();
-        const [meta] = await f.getMetadata();
-        const res = await fetch(`${appUrl}/api/import-file?key=${encodeURIComponent(f.name)}`, {
-          method: 'PUT',
-          headers: { authorization: `Bearer ${await importToken()}`, 'content-type': meta.contentType || 'application/octet-stream' },
-          body: buf,
-        });
-        if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
-      } catch (e) {
-        failed++;
-        console.warn(`  ! ${f.name}: ${e.message}`);
+      // Fino a 5 tentativi: se la connessione salta (Mac in stop, Wi-Fi) aspetta e riprova
+      let ok = false;
+      for (let attempt = 1; attempt <= 5 && !ok; attempt++) {
+        try {
+          const [buf] = await f.download();
+          const [meta] = await f.getMetadata();
+          const res = await fetch(`${appUrl}/api/import-file?key=${encodeURIComponent(f.name)}`, {
+            method: 'PUT',
+            headers: { authorization: `Bearer ${await importToken()}`, 'content-type': meta.contentType || 'application/octet-stream' },
+            body: buf,
+          });
+          if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
+          ok = true;
+        } catch (e) {
+          if (attempt === 5) { failed++; consecutive++; console.warn(`  ! ${f.name}: ${e.message}`); }
+          else { cachedImport = { token: '', exp: 0 }; await new Promise((r) => setTimeout(r, attempt * 10_000)); }
+        }
+      }
+      if (!ok) {
+        if (consecutive >= 10) {
+          throw new Error('troppi file non riusciti di fila: probabilmente è saltata la connessione. Controlla internet e rilancia "bash installa.sh ricopia" (riprende da dove era).');
+        }
         continue;
       }
+      consecutive = 0;
     }
     copied++;
     if ((copied + skipped) % 50 === 0) log(`  …${copied + skipped}/${files.length} file`);
