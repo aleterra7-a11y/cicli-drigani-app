@@ -29,6 +29,8 @@ type Role = 'admin' | 'magazzino' | 'banco';
 const ROLES: Role[] = ['admin', 'magazzino', 'banco'];
 const FILE_FOLDERS = ['goods', 'documents', 'assembly_docs'];
 const MAX_FILE = 25 * 1024 * 1024;
+/** Chiave di file accettabile (anche cartelle della 3.0 diverse da quelle nuove), senza risalire di cartella. */
+const safeKey = (key: string) => !!key && key.length < 1024 && !key.startsWith('/') && !key.split('/').includes('..');
 
 class HttpError extends Error {
   constructor(public status: number, message: string) { super(message); }
@@ -460,7 +462,7 @@ export default {
     try {
       if (path.startsWith('/files/') && (req.method === 'GET' || req.method === 'HEAD')) {
         const key = decodeURIComponent(path.slice('/files/'.length));
-        if (!FILE_FOLDERS.includes(key.split('/')[0])) return new Response('Non trovato', { status: 404 });
+        if (!safeKey(key)) return new Response('Non trovato', { status: 404 });
         return serveFile(env, key, req);
       }
 
@@ -472,7 +474,7 @@ export default {
       if (path === '/api/import-file' && req.method === 'PUT') {
         if (!(await isMigrationCaller(req, env))) throw new HttpError(403, 'Non autorizzato.');
         const key = url.searchParams.get('key') || '';
-        if (!FILE_FOLDERS.includes(key.split('/')[0]) || key.includes('..')) throw new HttpError(400, 'Chiave non valida.');
+        if (!safeKey(key)) throw new HttpError(400, 'Chiave non valida.');
         await env.FILES.put(key, req.body, { httpMetadata: { contentType: req.headers.get('content-type') || 'application/octet-stream' } });
         return json({ url: `/files/${key}` });
       }
@@ -514,7 +516,7 @@ export default {
       if (path === '/api/files' && req.method === 'POST') return json(await handleUpload(req, env, url));
       if (path === '/api/files' && req.method === 'DELETE') {
         const key = keyFromUrl(url.searchParams.get('url') || '');
-        if (!key || !FILE_FOLDERS.includes(key.split('/')[0])) throw new HttpError(400, 'File non valido.');
+        if (!key || !safeKey(key)) throw new HttpError(400, 'File non valido.');
         await env.FILES.delete(key);
         return json({ ok: true });
       }
