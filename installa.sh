@@ -15,6 +15,7 @@ mkdir -p "$STATE"
 NEW_PROJECT="cicli-drigani-gestionale"
 OLD_PROJECT="magazzino-ciclii-drigani"
 WR="npx --no-install wrangler"
+[ -f "$STATE/cf-token" ] && export CLOUDFLARE_API_TOKEN="$(cat "$STATE/cf-token")"
 
 blu()   { printf "\n\033[1;34m▶ %s\033[0m\n" "$1"; }
 ok()    { printf "\033[0;32m✔ %s\033[0m\n" "$1"; }
@@ -113,10 +114,23 @@ ok "Chiave: $(basename "$NEW_KEY")"
 
 # ---------------------------------------------------------------------------
 blu "3/7 · Accesso a Cloudflare"
-if ! $WR whoami 2>/dev/null | grep -q "You are logged in"; then
-  echo "   Si apre il browser: accedi a Cloudflare (aleterra7@gmail.com) e premi \"Allow\"."
-  $WR login || errore "Accesso a Cloudflare non riuscito. Rilancia lo script."
-fi
+until $WR whoami 2>/dev/null | grep -q "You are logged in"; do
+  unset CLOUDFLARE_API_TOKEN
+  echo ""
+  echo "   Serve un codice di accesso a Cloudflare (si crea una volta sola):"
+  echo "   1. Apri https://dash.cloudflare.com/profile/api-tokens  (con aleterra7@gmail.com)"
+  echo "   2. \"Create Token\" → accanto a \"Edit Cloudflare Workers\" premi \"Use template\""
+  echo "   3. In fondo \"Continue to summary\" → \"Create Token\" → premi \"Copy\""
+  read -r -s -p "   Incolla qui il codice (non si vede mentre incolli) e premi Invio: " CFT; echo ""
+  CFT=$(echo "$CFT" | tr -d '[:space:]')
+  [ -z "$CFT" ] && continue
+  export CLOUDFLARE_API_TOKEN="$CFT"
+  if $WR whoami 2>/dev/null | grep -q "You are logged in"; then
+    printf %s "$CFT" > "$STATE/cf-token"; chmod 600 "$STATE/cf-token"
+  else
+    avviso "Codice non valido, riprova."
+  fi
+done
 ok "Collegato a Cloudflare"
 
 # ---------------------------------------------------------------------------
