@@ -51,7 +51,7 @@ Lo script si ferma solo dove serve te:
 1. installa i componenti;
 2. trova in Download la chiave "account di servizio" del nuovo progetto (o ti dice dove scaricarla);
 3. ti fa accedere a Cloudflare (si apre il browser);
-4. pubblica l'app su `https://cicli-drigani.<account>.workers.dev`;
+4. pubblica l'app su `https://ciclidrigani.pages.dev`;
 5. salva sul server le chiavi segrete (account di servizio, Gemini, codice di migrazione);
 6. pubblica le regole del database e autorizza l'indirizzo dell'app;
 7. copia dati, utenti e foto dalla 3.0 (che viene solo letta). Con il `base64_signer_key` del vecchio

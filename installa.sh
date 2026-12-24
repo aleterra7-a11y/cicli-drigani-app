@@ -16,7 +16,7 @@ STATE=".installazione-cloudflare"
 mkdir -p "$STATE"
 NEW_PROJECT="cicli-drigani-gestionale"
 OLD_PROJECT="magazzino-ciclii-drigani"
-APP_URL="https://cicli-drigani.aleterra7.workers.dev"
+APP_URL="https://ciclidrigani.pages.dev"
 CF_SETTINGS="https://dash.cloudflare.com/2d309093a35cb32e03dea2d8b6119599/workers/services/view/cicli-drigani/production/settings"
 
 blu()   { printf "\n\033[1;34m▶ %s\033[0m\n" "$1"; }
