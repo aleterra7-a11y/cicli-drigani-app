@@ -37,7 +37,7 @@ export default defineConfig({
         icons: [
           { src: '/manifest-icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
           { src: '/manifest-icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
-          { src: '/manifest-icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+          { src: '/manifest-icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
         shortcuts: [
           { name: 'Nuova uscita', url: '/uscite/nuova', icons: [{ src: '/manifest-icon-192.png', sizes: '192x192' }] },

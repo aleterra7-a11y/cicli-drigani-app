@@ -1,5 +1,5 @@
 import React from 'react';
-import { BoxIcon, ExclamationTriangleIcon } from './Icons';
+import { LogoIcon, ExclamationTriangleIcon } from './Icons';
 
 interface MaintenanceScreenProps {
   userEmail: string;
@@ -18,7 +18,7 @@ const MaintenanceScreen: React.FC<MaintenanceScreenProps> = ({
       <header className="max-w-4xl mx-auto w-full flex items-center justify-between py-2 border-b border-slate-800">
         <div className="flex items-center gap-3">
           <div className="bg-amber-500 text-slate-950 p-2 rounded-xl font-bold shadow-lg shadow-amber-500/20">
-            <BoxIcon className="w-5 h-5" />
+            <LogoIcon className="w-6 h-6" />
           </div>
           <span className="font-black text-white text-base tracking-tight">Cicli Drigani</span>
         </div>

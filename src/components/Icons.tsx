@@ -166,6 +166,22 @@ export const ArchiveIcon = ({ className = 'w-6 h-6' }: { className?: string }) =
     </svg>
 );
 
+/** Logo Cicli Drigani: furgoncino con la scatolina nel vano di carico */
+export const LogoIcon = ({ className = 'w-6 h-6', strokeWidth = 1.3 }: { className?: string; strokeWidth?: number }) => (
+    <svg xmlns="http://www.w3.org/2000/svg" className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
+      <path d="M2.5 15.75V7.75a1 1 0 011-1h10a1 1 0 011 1v8"/>
+      <path d="M14.5 9.75h3.2a1 1 0 01.8.4l2.35 3.1a1 1 0 01.2.6V15.75"/>
+      <path d="M15.9 11h1.6l1.2 1.6h-2.8z"/>
+      <path d="M2.5 15.75h1.65m3.7 0h8.05m3.7 0h1.4"/>
+      <circle cx="6" cy="16.25" r="1.85"/>
+      <circle cx="17.75" cy="16.25" r="1.85"/>
+      <path d="M8.5 8.4l2.6 1.35-2.6 1.35-2.6-1.35z"/>
+      <path d="M5.9 9.75v2.7l2.6 1.35 2.6-1.35v-2.7"/>
+      <path d="M8.5 11.1v2.7"/>
+      
+    </svg>
+);
+
 export const BoxIcon = ({ className = 'w-6 h-6' }: { className?: string }) => (
     <svg xmlns="http://www.w3.org/2000/svg" className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.5">
       <path strokeLinecap="round" strokeLinejoin="round" d="M21 7.5l-9-5.25L3 7.5m18 0l-9 5.25m9-5.25v9l-9 5.25M3 7.5l9 5.25M3 7.5v9l9 5.25m0-15v15" />

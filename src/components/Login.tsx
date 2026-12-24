@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { sendPasswordResetEmail, signInWithEmailAndPassword } from 'firebase/auth';
 import { auth } from '../lib/firebase';
-import { BoxIcon } from './Icons';
+import { LogoIcon } from './Icons';
 
 const errorMessage = (err: any): string => {
   switch (err?.code) {
@@ -63,7 +63,7 @@ const Login: React.FC<{ maintenance?: boolean }> = ({ maintenance }) => {
       <div className="max-w-sm w-full bg-white border border-slate-200 p-7 rounded-2xl shadow-sm animate-fade-in">
         <div className="flex flex-col items-center mb-7">
           <div className="bg-slate-900 text-white p-3 rounded-2xl shadow-sm mb-4">
-            <BoxIcon className="w-8 h-8" />
+            <LogoIcon className="w-10 h-10" strokeWidth={1.2} />
           </div>
           <h1 className="text-xl font-black text-slate-900 tracking-tight uppercase">Cicli Drigani</h1>
           <p className="text-xs font-bold text-slate-400 uppercase tracking-widest mt-1">Gestionale</p>

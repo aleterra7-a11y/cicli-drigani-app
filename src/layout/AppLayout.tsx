@@ -10,7 +10,7 @@ import { useActor } from '../hooks/useActor';
 import { setMaintenance, updateMyProfile } from '../lib/ops';
 import { usePresence } from '../hooks/usePresence';
 import { GoodsType, ROLE_LABELS, type HistoryLog } from '../lib/types';
-import { BoxIcon, BellIcon, UserIcon, ArrowLeftIcon, WrenchIcon, HistoryIcon } from '../components/Icons';
+import { BoxIcon, LogoIcon, BellIcon, UserIcon, ArrowLeftIcon, WrenchIcon, HistoryIcon } from '../components/Icons';
 import { HomeIcon, OutIcon, InIcon, QuoteIcon, MoreIcon, UsersIcon, ContactIcon } from '../components/NavIcons';
 import NotificationPanel from '../components/NotificationPanel';
 import NotificationManager from '../components/NotificationManager';
@@ -148,7 +148,7 @@ const AppLayout: React.FC = () => {
               </button>
             )}
             <NavLink to="/" className="flex items-center gap-2.5 min-w-0">
-              <span className="bg-white text-slate-900 p-1.5 rounded-lg shadow-sm shrink-0"><BoxIcon className="w-6 h-6" /></span>
+              <span className="bg-white text-slate-900 p-1 rounded-lg shadow-sm shrink-0"><LogoIcon className="w-7 h-7" strokeWidth={1.3} /></span>
               <span className="text-lg font-black tracking-tight uppercase truncate">Cicli Drigani</span>
             </NavLink>
           </div>
