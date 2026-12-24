@@ -5,7 +5,7 @@
   "account_id": "2d309093a35cb32e03dea2d8b6119599",
   "main": "worker/index.ts",
   "compatibility_date": "2026-12-01",
-  "workers_dev": true,
+  "workers_dev": false,
   "observability": { "enabled": true },
   "assets": {
     "directory": "./dist",
