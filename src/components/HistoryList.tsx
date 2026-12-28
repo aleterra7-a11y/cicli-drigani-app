@@ -71,11 +71,11 @@ const ImageGalleryModal: React.FC<{
 
     return createPortal(
         <div 
-          className="fixed inset-0 bg-black/95 backdrop-blur-sm z-50 flex flex-col justify-center items-center p-4 animate-fade-in"
+          className="fixed inset-0 bg-black/95 backdrop-blur-sm z-50 flex flex-col justify-center items-center p-4 safe-overlay animate-fade-in"
           onClick={onClose}
         >
-            <button onClick={onClose} className="absolute top-4 right-4 text-white/70 hover:text-white z-[60] transition-colors">
-                <CloseIcon className="w-10 h-10"/>
+            <button onClick={(e) => { e.stopPropagation(); onClose(); }} aria-label="Chiudi" className="safe-close absolute right-3 z-[60] w-12 h-12 flex items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25 transition-colors">
+                <CloseIcon className="w-7 h-7"/>
             </button>
 
             <div className="relative w-full h-full flex items-center justify-center max-h-[80vh]" onClick={e => e.stopPropagation()}>

@@ -12,11 +12,13 @@ import { can } from '../src/lib/permissions';
 import { GoodsType, GoodsStatus, QuoteStatus, AssemblyStatus, AssemblyDeliveryMethod } from '../src/lib/types';
 
 const role = (new URLSearchParams(location.search).get('role') || 'admin') as any;
+// Foto di esempio (riquadro grigio) per provare la galleria
+const SAMPLE = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="600" height="900"><rect width="600" height="900" fill="#94a3b8"/><text x="300" y="450" font-size="60" text-anchor="middle" fill="#fff">FOTO</text></svg>');
 const path = new URLSearchParams(location.search).get('path') || '/';
 const now = new Date();
 const d = (days: number) => new Date(now.getTime() - days * 864e5).toISOString();
 const sh = (n: number, party: string, status: GoodsStatus, notes: string, extra: any = {}) => ({
-  id: `g${n}`, type: GoodsType.OUTGOING, party, photos: [], documents: [], notes, quantity: 1, registrationNumber: n,
+  id: `g${n}`, type: GoodsType.OUTGOING, party, photos: n % 2 === 0 ? [{ id: `p${n}`, src: SAMPLE, thumbnailSrc: SAMPLE }, { id: `q${n}`, src: SAMPLE, thumbnailSrc: SAMPLE }] : [], documents: [], notes, quantity: 1, registrationNumber: n,
   createdAt: d(n % 7), updatedAt: d(n % 5), status, createdBy: 'marco@x.it', createdByName: 'marco',
   statusHistory: [{ status, updatedAt: d(1), updatedBy: 'marco@x.it' }], isComplete: status !== GoodsStatus.IN_PREPARATION, ...extra,
 });

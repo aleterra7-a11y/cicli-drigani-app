@@ -255,7 +255,7 @@ const CameraCapture: React.FC<CameraCaptureProps> = ({
 
   if (error && !stream) {
     return (
-      <div className="fixed inset-0 bg-black/80 z-50 flex justify-center items-center p-4">
+      <div className="fixed inset-0 bg-black/80 z-50 flex justify-center items-center p-4 safe-overlay">
         <div className="bg-white rounded-2xl p-6 text-center shadow-2xl max-w-sm">
           <p className="text-slate-800 text-sm mb-4 font-medium">{error}</p>
           <button onClick={onClose} className="px-4 py-2 bg-slate-900 text-white rounded-xl text-xs font-bold hover:bg-black">
@@ -267,7 +267,7 @@ const CameraCapture: React.FC<CameraCaptureProps> = ({
   }
 
   return (
-    <div className="fixed inset-0 bg-black/90 backdrop-blur-sm z-50 flex justify-center items-center p-3 sm:p-4 animate-fade-in" role="dialog" aria-modal="true" aria-labelledby="camera-title">
+    <div className="fixed inset-0 bg-black/90 backdrop-blur-sm z-50 flex justify-center items-center p-3 sm:p-4 safe-overlay animate-fade-in" role="dialog" aria-modal="true" aria-labelledby="camera-title">
       <div className="bg-slate-900 rounded-2xl shadow-2xl w-full max-w-2xl flex flex-col max-h-[92vh] overflow-hidden border border-slate-800">
         
         {/* Header */}

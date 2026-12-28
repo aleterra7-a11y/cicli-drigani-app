@@ -24,7 +24,7 @@ const Modal: React.FC<ModalProps> = ({ title, onClose, children, zIndex = 50, he
   // Renderizza la modale direttamente nel body per evitare problemi con overflow:hidden o trasformazioni dei genitori
   return createPortal(
     <div 
-      className="fixed inset-0 bg-black/60 flex justify-center items-center p-3 sm:p-4"
+      className="fixed inset-0 bg-black/60 flex justify-center items-center p-3 sm:p-4 safe-overlay"
       style={{ zIndex }}
       onClick={onClose}
     >

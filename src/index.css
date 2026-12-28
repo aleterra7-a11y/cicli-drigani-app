@@ -108,3 +108,10 @@ body { overscroll-behavior-y: none; background-color: #f1f5f9; min-height: 100dv
 .header-dark .h-10.bg-white:not(:focus-within) svg { @apply text-slate-100; }
 .header-dark .h-10.bg-white:not(:focus-within) input { @apply text-white placeholder:text-slate-400; }
 .header-dark .h-10.bg-white:focus-within { @apply bg-white border-white; }
+
+/* Finestre a tutto schermo: niente sotto l'orologio e la barretta dell'iPhone (lì i tocchi non arrivano) */
+.safe-overlay {
+  padding-top: max(1rem, calc(env(safe-area-inset-top) + 0.5rem));
+  padding-bottom: max(1rem, calc(env(safe-area-inset-bottom) + 0.5rem));
+}
+.safe-close { top: max(0.75rem, calc(env(safe-area-inset-top) + 0.5rem)); }
