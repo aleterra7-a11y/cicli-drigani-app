@@ -20,13 +20,13 @@ interface AssemblyListProps {
 const ImagePreview: React.FC<{ photo: Photo; onClose: () => void }> = ({ photo, onClose }) => {
     return createPortal(
         <div 
-            className="fixed inset-0 bg-black/90 backdrop-blur-sm z-[100] flex flex-col items-center justify-center p-4 safe-overlay animate-fade-in"
+            className="fixed inset-0 bg-slate-900/45 backdrop-blur-[2px] z-[100] flex flex-col items-center justify-center p-4 safe-overlay animate-fade-in"
             onClick={onClose}
         >
             <button 
                 onClick={(e) => { e.stopPropagation(); onClose(); }}
                 aria-label="Chiudi"
-                className="safe-close absolute right-3 z-10 w-12 h-12 flex items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25 transition-colors"
+                className="safe-close absolute right-3 z-10 w-12 h-12 flex items-center justify-center rounded-full bg-slate-900/80 text-white shadow-lg hover:bg-slate-900 transition-colors"
             >
                 <CloseIcon className="w-7 h-7" />
             </button>
