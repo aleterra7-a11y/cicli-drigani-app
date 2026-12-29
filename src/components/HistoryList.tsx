@@ -1,5 +1,5 @@
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useRef, useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { GoodsItem, GoodsType, GoodsStatus, Photo, Document, HistoryLog, ActionType } from '../lib/types';
 import { CheckCircleIcon, TruckIcon, UndoIcon, PencilIcon, CopyIcon, CloseIcon, ArrowLeftIcon, ArrowRightIcon, DocumentTextIcon, FilePdfIcon, FileWordIcon, ShareIcon, DownloadIcon, UploadIcon, ExclamationTriangleIcon, ChevronDownIcon, ClockIcon, UserIcon } from './Icons';
@@ -51,6 +51,34 @@ const ImageGalleryModal: React.FC<{
         setCurrentIndex(prev => (prev < item.photos.length - 1 ? prev + 1 : prev));
     };
 
+    // Scorrimento col dito (destra/sinistra) e frecce della tastiera
+    const touchStart = useRef<{ x: number; y: number } | null>(null);
+    const onTouchStart = (e: React.TouchEvent) => {
+        const t = e.touches[0];
+        touchStart.current = { x: t.clientX, y: t.clientY };
+    };
+    const onTouchEnd = (e: React.TouchEvent) => {
+        const start = touchStart.current;
+        touchStart.current = null;
+        if (!start) return;
+        const t = e.changedTouches[0];
+        const dx = t.clientX - start.x;
+        const dy = t.clientY - start.y;
+        if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+            if (dx < 0) handleNext(); else handlePrev();
+        }
+    };
+    useEffect(() => {
+        const onKey = (e: KeyboardEvent) => {
+            if ((e.target as HTMLElement)?.tagName === 'TEXTAREA') return;
+            if (e.key === 'ArrowRight') handleNext();
+            else if (e.key === 'ArrowLeft') handlePrev();
+            else if (e.key === 'Escape') onClose();
+        };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    });
+
     const handleSavePhotoNotes = async () => {
         if (!item.photos[currentIndex]) return;
         setIsSavingPhotoNotes(true);
@@ -78,25 +106,26 @@ const ImageGalleryModal: React.FC<{
                 <CloseIcon className="w-7 h-7"/>
             </button>
 
-            <div className="relative w-full h-full flex items-center justify-center max-h-[80vh]" onClick={e => e.stopPropagation()}>
+            <div className="relative w-full h-full flex items-center justify-center max-h-[80vh] touch-pan-y select-none" onClick={e => e.stopPropagation()} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
                 <img 
                     src={currentPhoto.src} 
                     alt={`Foto ${currentIndex + 1}`} 
-                    className="max-w-full max-h-full object-contain rounded-xl shadow-2xl"
+                    className="max-w-full max-h-full object-contain rounded-xl shadow-2xl pointer-events-none"
+                    draggable={false}
                 />
                  {item.photos.length > 1 && (
                     <>
                         <button 
                             onClick={handlePrev} 
                             disabled={currentIndex === 0}
-                            className="absolute left-2 top-1/2 -translate-y-1/2 bg-white/10 backdrop-blur-md text-white p-3 rounded-full hover:bg-white/20 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
+                            aria-label="Foto precedente" className="absolute left-2 top-1/2 -translate-y-1/2 bg-black/45 backdrop-blur-md text-white p-4 rounded-full hover:bg-black/60 disabled:opacity-0 disabled:pointer-events-none transition-all"
                         >
                             <ArrowLeftIcon className="w-6 h-6" />
                         </button>
                         <button 
                             onClick={handleNext} 
                             disabled={currentIndex === item.photos.length - 1}
-                            className="absolute right-2 top-1/2 -translate-y-1/2 bg-white/10 backdrop-blur-md text-white p-3 rounded-full hover:bg-white/20 disabled:opacity-30 disabled:cursor-not-allowed transition-all"
+                            aria-label="Foto successiva" className="absolute right-2 top-1/2 -translate-y-1/2 bg-black/45 backdrop-blur-md text-white p-4 rounded-full hover:bg-black/60 disabled:opacity-0 disabled:pointer-events-none transition-all"
                         >
                             <ArrowRightIcon className="w-6 h-6" />
                         </button>
