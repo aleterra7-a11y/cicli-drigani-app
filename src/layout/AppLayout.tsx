@@ -127,6 +127,15 @@ const AppLayout: React.FC = () => {
     : MORE_LINKS;
   const storage = useStorageStats(can('users.manage'));
   const storageAlert = !!storage && storage.bytes >= storage.alertBytes;
+  // Logo (e tab Home): porta alla Home e in cima alla pagina
+  const goHomeTop = (e: React.MouseEvent) => {
+    if (location.pathname === '/') {
+      e.preventDefault();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } else {
+      requestAnimationFrame(() => window.scrollTo({ top: 0 }));
+    }
+  };
   const toggleMaintenance = async (on: boolean) => {
     try {
       await setMaintenance(actor, on);
@@ -167,7 +176,7 @@ const AppLayout: React.FC = () => {
                 <ArrowLeftIcon className="w-5 h-5" />
               </button>
             )}
-            <NavLink to="/" className="flex items-center gap-2.5 min-w-0">
+            <NavLink to="/" onClick={goHomeTop} className="flex items-center gap-2.5 min-w-0 active:opacity-70" aria-label="Torna alla Home">
               <span className="bg-white text-slate-900 p-1 rounded-lg shadow-sm shrink-0"><LogoIcon className="w-7 h-7" strokeWidth={1.3} /></span>
               <span className="text-lg font-black tracking-tight uppercase truncate">Cicli Drigani</span>
             </NavLink>
@@ -256,7 +265,7 @@ const AppLayout: React.FC = () => {
       <nav className="sm:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur border-t border-slate-200 pb-[env(safe-area-inset-bottom)]">
         <div className="grid grid-cols-5">
           {PRIMARY_TABS.map((t) => (
-            <NavLink key={t.to} to={t.to} end={t.end}
+            <NavLink key={t.to} to={t.to} end={t.end} onClick={t.to === '/' ? goHomeTop : undefined}
               className={({ isActive }) => `relative flex flex-col items-center gap-0.5 py-2 text-[10px] font-bold ${isActive ? 'text-[#073b4c] before:absolute before:top-0 before:inset-x-[30%] before:h-[3px] before:rounded-b before:bg-[#073b4c]' : 'text-slate-400'}`}>
               <t.icon className="w-6 h-6" />
               {t.label}

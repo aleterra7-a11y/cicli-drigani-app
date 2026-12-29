@@ -237,6 +237,9 @@ const HistoryItem: React.FC<HistoryItemProps> = React.memo(({ item, onUpdateStat
         if (isIncoming && item.quantity) shareText += `Colli: ${item.quantity}\n`;
         if (!isIncoming && item.trackingInfo) shareText += `Tracking: ${item.trackingInfo}\n`;
         if (item.notes) shareText += `\nNote:\n${item.notes}\n`;
+        // Link diretto alla registrazione (si apre per chi ha l'accesso all'app)
+        const link = `${window.location.origin}/${isIncoming ? 'entrate' : 'uscite'}?item=${encodeURIComponent(item.id)}`;
+        shareText += `\nApri nell'app: ${link}`;
 
         const shareData = { title: `Magazzino: ${item.party}`, text: shareText };
 
