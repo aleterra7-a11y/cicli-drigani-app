@@ -13,6 +13,7 @@
  * Tutto il resto è l'app (cartella dist), servita come sito statico.
  */
 import { AuthAdmin, Firestore, parseServiceAccount, sendPush, verifyIdToken, type Caller } from './google';
+import { createShareToken, renderShare } from './share';
 
 export interface Env {
   ASSETS: Fetcher;
@@ -466,6 +467,11 @@ export default {
         return serveFile(env, key, req);
       }
 
+      // Scheda condivisa di una registrazione (sola lettura, senza login)
+      if (path.startsWith('/s/') && req.method === 'GET') {
+        return renderShare(env.GOOGLE_SERVICE_ACCOUNT, env.FIREBASE_PROJECT_ID, decodeURIComponent(path.slice(3)));
+      }
+
       if (!path.startsWith('/api/')) return env.ASSETS.fetch(req);
 
       // Migrazione dalla 3.0: carica un file con la chiave indicata.
@@ -500,6 +506,11 @@ export default {
       requireActive(caller);
 
       if (path === '/api/ai' && req.method === 'POST') return json(await handleAi(env, body));
+      if (path === '/api/share' && req.method === 'POST') {
+        const itemId = String(body.itemId || '');
+        if (!/^[A-Za-z0-9_-]{1,64}$/.test(itemId)) throw new HttpError(400, 'Registrazione non valida.');
+        return json({ url: `${url.origin}/s/${await createShareToken(env.GOOGLE_SERVICE_ACCOUNT, itemId)}`, days: 7 });
+      }
       if (path === '/api/test-push' && req.method === 'POST') return json(await handleTestPush(env, caller));
       if (path === '/api/notify' && req.method === 'POST') {
         // Risponde subito, l'invio continua in background

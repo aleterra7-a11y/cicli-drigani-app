@@ -17,7 +17,7 @@ cleanupOutdatedCaches();
 precacheAndRoute(self.__WB_MANIFEST);
 
 // Tutte le pagine dell'app → index.html (tranne server e file)
-registerRoute(new NavigationRoute(createHandlerBoundToURL('/index.html'), { denylist: [/^\/__/, /^\/api\//, /^\/files\//] }));
+registerRoute(new NavigationRoute(createHandlerBoundToURL('/index.html'), { denylist: [/^\/__/, /^\/api\//, /^\/files\//, /^\/s\//] }));
 
 // Foto e documenti: cache con scadenza, così le schede si riaprono anche senza rete
 registerRoute(
