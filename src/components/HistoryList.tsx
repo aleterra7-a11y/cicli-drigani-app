@@ -99,14 +99,14 @@ const ImageGalleryModal: React.FC<{
 
     return createPortal(
         <div 
-          className="fixed inset-0 bg-black/95 backdrop-blur-sm z-50 flex flex-col justify-center items-center p-4 safe-overlay animate-fade-in"
+          className="fixed inset-0 bg-black z-50 flex flex-col justify-center items-center p-4 safe-overlay"
           onClick={onClose}
         >
             <button onClick={(e) => { e.stopPropagation(); onClose(); }} aria-label="Chiudi" className="safe-close absolute right-3 z-[60] w-12 h-12 flex items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25 transition-colors">
                 <CloseIcon className="w-7 h-7"/>
             </button>
 
-            <div className="relative w-full h-full flex items-center justify-center max-h-[80vh] touch-pan-y select-none" onClick={e => e.stopPropagation()} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
+            <div className="relative w-full flex-1 min-h-0 flex items-center justify-center touch-pan-y select-none" onClick={e => e.stopPropagation()} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
                 <img 
                     src={currentPhoto.src} 
                     alt={`Foto ${currentIndex + 1}`} 
@@ -134,8 +134,17 @@ const ImageGalleryModal: React.FC<{
             </div>
 
             <div className="w-full max-w-lg p-5 bg-white rounded-2xl mt-4 flex-shrink-0 shadow-lg" onClick={e => e.stopPropagation()}>
-                <div className="flex justify-between items-center mb-2">
-                    <p className="text-slate-500 text-sm font-medium">Foto {currentIndex + 1} di {item.photos.length}</p>
+                {/* Pulsanti grandi per passare da una foto all'altra (funzionano anche dove il trascinamento no) */}
+                <div className="flex justify-between items-center gap-2 mb-3">
+                    <button type="button" onClick={handlePrev} disabled={currentIndex === 0}
+                        className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-bold disabled:bg-slate-200 disabled:text-slate-400 active:scale-95 transition-transform">
+                        <ArrowLeftIcon className="w-4 h-4" /> Prima
+                    </button>
+                    <p className="text-slate-500 text-sm font-semibold">Foto {currentIndex + 1} di {item.photos.length}</p>
+                    <button type="button" onClick={handleNext} disabled={currentIndex === item.photos.length - 1}
+                        className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-bold disabled:bg-slate-200 disabled:text-slate-400 active:scale-95 transition-transform">
+                        Dopo <ArrowRightIcon className="w-4 h-4" />
+                    </button>
                 </div>
                 <textarea
                     value={photoNotes}

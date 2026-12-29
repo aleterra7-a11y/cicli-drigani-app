@@ -46,9 +46,12 @@ interface GoodsItemEditorProps {
     isCustomsRequired?: boolean,
     customsDocStatus?: 'PENDING' | 'READY',
     isCourierBooked?: boolean,
-    hasPedals?: boolean
+    hasPedals?: boolean,
+    after?: 'prev' | 'next'
   ) => void;
   onCancel: () => void;
+  /** Per chi ospita l'editor: sapere se ci sono modifiche e poterle salvare (es. alla chiusura) */
+  apiRef?: React.MutableRefObject<{ hasChanges: boolean; save: () => void } | null>;
   onDelete: (itemId: string) => void;
   isSaving: boolean;
   onNavigatePrev?: () => void;
@@ -71,6 +74,7 @@ const GoodsItemEditor: React.FC<GoodsItemEditorProps> = ({
   canNavigateNext = false,
   prevLabel,
   nextLabel,
+  apiRef,
 }) => {
   const [party, setParty] = useState<string>(item.party || '');
   const [photos, setPhotos] = useState<Photo[]>(item.photos || []);
@@ -203,7 +207,7 @@ const GoodsItemEditor: React.FC<GoodsItemEditorProps> = ({
       setDocumentToPreview({ name: file.name, url, type: file.type });
   };
 
-  const handleSave = () => {
+  const handleSave = (after?: 'prev' | 'next') => {
     if (!party.trim()) {
         setError('Il nome è obbligatorio.');
         return;
@@ -225,9 +229,11 @@ const GoodsItemEditor: React.FC<GoodsItemEditorProps> = ({
       isCustomsRequired,
       isCustomsRequired ? customsDocStatus : undefined,
       isCourierBooked,
-      hasPedals
+      hasPedals,
+      after
     );
   };
+  if (apiRef) apiRef.current = { hasChanges, save: () => handleSave() };
   
   const handleDeleteClick = () => setShowConfirmDeleteModal(true);
   const confirmDeletion = () => {
@@ -255,6 +261,12 @@ const GoodsItemEditor: React.FC<GoodsItemEditorProps> = ({
     }
     if (direction === 'prev') onNavigatePrev?.();
     else onNavigateNext?.();
+  };
+
+  const saveAndNavigate = () => {
+    const dir = pendingNavDirection;
+    setPendingNavDirection(null);
+    if (dir) handleSave(dir);
   };
 
   const confirmDiscardAndNavigate = () => {
@@ -311,12 +323,11 @@ const GoodsItemEditor: React.FC<GoodsItemEditorProps> = ({
       {pendingNavDirection !== null && (
         <Modal title="Modifiche non salvate" onClose={() => setPendingNavDirection(null)} zIndex={60}>
           <div className="p-6 text-center">
-            <p className="text-slate-700 mb-6 font-medium">Hai modifiche non salvate su questa registrazione. Vuoi scartarle e passare all'altra?</p>
-            <div className="flex justify-center gap-3">
-              <button onClick={() => setPendingNavDirection(null)} className="btn-secondary">Rimani qui</button>
-              <button onClick={confirmDiscardAndNavigate} className="px-5 py-2 rounded-xl text-sm font-semibold text-white bg-slate-900 hover:bg-slate-800 shadow-sm cursor-pointer">
-                Scarta e cambia
-              </button>
+            <p className="text-slate-700 mb-6 font-medium">Hai modificato questa registrazione. Vuoi salvare prima di passare all'altra?</p>
+            <div className="flex flex-col gap-2">
+              <button onClick={saveAndNavigate} disabled={isSaving} className="btn-primary w-full py-3">Salva e vai</button>
+              <button onClick={confirmDiscardAndNavigate} className="w-full py-2.5 rounded-xl text-sm font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100">Non salvare e vai</button>
+              <button onClick={() => setPendingNavDirection(null)} className="btn-secondary w-full">Rimani qui</button>
             </div>
           </div>
         </Modal>
@@ -674,7 +685,7 @@ const GoodsItemEditor: React.FC<GoodsItemEditorProps> = ({
         <button onClick={handleDeleteClick} className="flex items-center gap-1.5 text-xs font-bold text-red-600 hover:bg-red-50 px-3 py-2 rounded-lg transition-colors"><TrashIcon className="w-4 h-4"/> Elimina</button>
         <div className="flex gap-3">
           <button onClick={onCancel} className="btn-secondary">Annulla</button>
-          <button onClick={handleSave} disabled={isSaving || isProcessing || !hasChanges} className="btn-primary">
+          <button onClick={() => handleSave()} disabled={isSaving || isProcessing || !hasChanges} className="btn-primary">
             {isSaving ? 'Salvataggio...' : 'Salva'}
           </button>
         </div>

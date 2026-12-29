@@ -1,4 +1,4 @@
-import React, { createContext, lazy, Suspense, useCallback, useContext, useMemo, useState } from 'react';
+import React, { useRef, createContext, lazy, Suspense, useCallback, useContext, useMemo, useState } from 'react';
 import type { AssemblyItem, GoodsItem } from '../lib/types';
 import Modal from '../components/Modal';
 import { useData } from './DataContext';
@@ -31,6 +31,12 @@ export const EditorsProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [receiving, setReceiving] = useState<GoodsItem | null>(null);
   const [assembly, setAssembly] = useState<AssemblyItem | null | undefined>(undefined);
   const [saving, setSaving] = useState(false);
+  const editorApi = useRef<{ hasChanges: boolean; save: () => void } | null>(null);
+  const [confirmClose, setConfirmClose] = useState(false);
+  const requestCloseGoods = () => {
+    if (editorApi.current?.hasChanges) setConfirmClose(true);
+    else setGoodsItem(null);
+  };
 
   // Navigazione avanti/indietro tra le registrazioni dello stesso tipo, in ordine di numero
   const siblings = useMemo(() => {
@@ -72,9 +78,10 @@ export const EditorsProvider: React.FC<{ children: React.ReactNode }> = ({ child
       {children}
       <Suspense fallback={null}>
         {goodsItem && (
-          <Modal title="Modifica Registrazione" onClose={() => setGoodsItem(null)}>
+          <Modal title="Modifica Registrazione" onClose={requestCloseGoods}>
             <GoodsItemEditor
               key={goodsItem.id}
+              apiRef={editorApi}
               canNavigatePrev={Boolean(prevItem)}
               canNavigateNext={Boolean(nextItem)}
               prevLabel={navLabel(prevItem)}
@@ -83,14 +90,14 @@ export const EditorsProvider: React.FC<{ children: React.ReactNode }> = ({ child
               onNavigateNext={() => nextItem && setGoodsItem(nextItem)}
               item={goods.find((g) => g.id === goodsItem.id) || goodsItem}
               isSaving={saving}
-              onCancel={() => setGoodsItem(null)}
+              onCancel={requestCloseGoods}
               onDelete={(id) => {
                 const it = goods.find((g) => g.id === id) || goodsItem;
                 if (can('goods.delete')) deleteGoods(it);
                 else showToast('Solo magazzino e amministratori possono eliminare.', 'error');
               }}
               onSave={async (_id, party, photos, notes, quantity, trackingInfo, keptDocuments, newDocumentFiles,
-                isComplete, deliveryDeadline, isBoxed, isCustomsRequired, customsDocStatus, isCourierBooked, hasPedals) => {
+                isComplete, deliveryDeadline, isBoxed, isCustomsRequired, customsDocStatus, isCourierBooked, hasPedals, after) => {
                 setSaving(true);
                 try {
                   const ready = await ops.updateGoods(actor, goodsItem, {
@@ -98,7 +105,10 @@ export const EditorsProvider: React.FC<{ children: React.ReactNode }> = ({ child
                     isComplete, deliveryDeadline, isBoxed, isCustomsRequired, customsDocStatus, isCourierBooked, hasPedals,
                   });
                   showToast(ready ? 'Completato e segnato come PRONTO!' : 'Modifiche salvate.', 'success');
-                  setGoodsItem(null);
+                  // "Salva e vai": resta aperto e passa alla registrazione prima/dopo
+                  if (after === 'prev' && prevItem) setGoodsItem(prevItem);
+                  else if (after === 'next' && nextItem) setGoodsItem(nextItem);
+                  else setGoodsItem(null);
                 } catch (e) {
                   console.error(e);
                   showToast('Errore durante la modifica.', 'error');
@@ -107,6 +117,18 @@ export const EditorsProvider: React.FC<{ children: React.ReactNode }> = ({ child
                 }
               }}
             />
+          </Modal>
+        )}
+        {goodsItem && confirmClose && (
+          <Modal title="Modifiche non salvate" onClose={() => setConfirmClose(false)} zIndex={70}>
+            <div className="p-6 text-center">
+              <p className="text-slate-700 mb-6 font-medium">Hai modificato questa registrazione. Vuoi salvare prima di chiudere?</p>
+              <div className="flex flex-col gap-2">
+                <button onClick={() => { setConfirmClose(false); editorApi.current?.save(); }} disabled={saving} className="btn-primary w-full py-3">Salva e chiudi</button>
+                <button onClick={() => { setConfirmClose(false); setGoodsItem(null); }} className="w-full py-2.5 rounded-xl text-sm font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100">Chiudi senza salvare</button>
+                <button onClick={() => setConfirmClose(false)} className="btn-secondary w-full">Continua a modificare</button>
+              </div>
+            </div>
           </Modal>
         )}
 
