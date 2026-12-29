@@ -1,7 +1,7 @@
 
 import React, { useRef, useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { api } from '../lib/api';
+import { useShare } from '../contexts/ShareContext';
 import { GoodsItem, GoodsType, GoodsStatus, Photo, Document, HistoryLog, ActionType } from '../lib/types';
 import { CheckCircleIcon, TruckIcon, UndoIcon, PencilIcon, CopyIcon, CloseIcon, ArrowLeftIcon, ArrowRightIcon, DocumentTextIcon, FilePdfIcon, FileWordIcon, ShareIcon, DownloadIcon, UploadIcon, ExclamationTriangleIcon, ChevronDownIcon, ClockIcon, UserIcon } from './Icons';
 import Modal from './Modal';
@@ -227,38 +227,8 @@ const HistoryItem: React.FC<HistoryItemProps> = React.memo(({ item, onUpdateStat
         });
     };
 
-    const handleShare = async () => {
-        const statusInfo = getStatusInfo();
-        const activityDate = ensureDate(item.updatedAt || item.createdAt);
-        let shareText = `*Attività Magazzino*\n`;
-        if (item.registrationNumber !== undefined) shareText += `N° Registrazione: ${item.registrationNumber}\n`;
-        shareText += `${isIncoming ? 'Fornitore' : 'Cliente'}: ${item.party}\n`;
-        shareText += `Stato: ${statusInfo.text}\n`;
-        shareText += `Data: ${activityDate.toLocaleString('it-IT')}\n`;
-        if (isIncoming && item.quantity) shareText += `Colli: ${item.quantity}\n`;
-        if (!isIncoming && item.trackingInfo) shareText += `Tracking: ${item.trackingInfo}\n`;
-        if (item.notes) shareText += `\nNote:\n${item.notes}\n`;
-        // Scheda di sola lettura (si apre senza login, valida 7 giorni)
-        let link = '';
-        try {
-            link = (await api<{ url: string }>('/api/share', { itemId: item.id })).url;
-        } catch {
-            link = `${window.location.origin}/${isIncoming ? 'entrate' : 'uscite'}?item=${encodeURIComponent(item.id)}`;
-        }
-        shareText += `\nScheda (valida 7 giorni): ${link}`;
-        const shareData = { title: `Magazzino: ${item.party}`, text: shareText };
-
-        if (navigator.share) {
-            try { await navigator.share(shareData); }
-            catch (error) {
-                if (error instanceof Error && error.name === 'NotAllowedError') setPendingShare(shareData); // serve un secondo tocco
-                else if (error instanceof Error && error.name !== 'AbortError') showToast('Errore condivisione', 'error');
-            }
-        } else {
-            navigator.clipboard.writeText(shareText).then(() => showToast('Copiato con il link!', 'success'));
-        }
-    };
-    const [pendingShare, setPendingShare] = useState<{ title: string; text: string } | null>(null);
+    const shareItem = useShare();
+    const handleShare = () => { shareItem(item); };
 
     const isUrl = (text: string) => {
         try {
@@ -544,15 +514,7 @@ const HistoryItem: React.FC<HistoryItemProps> = React.memo(({ item, onUpdateStat
                         <button onClick={handleShare} className="p-2 text-slate-500 hover:text-slate-900 hover:bg-white rounded-lg transition-colors border border-transparent hover:border-slate-200" title="Condividi">
                             <ShareIcon className="w-5 h-5" />
                         </button>
-                        {pendingShare && createPortal(
-                            <div className="fixed inset-0 z-[80] bg-black/50 flex items-end sm:items-center justify-center p-4 safe-overlay" onClick={() => setPendingShare(null)}>
-                                <div className="w-full max-w-sm bg-white rounded-2xl p-5 space-y-3" onClick={(e) => e.stopPropagation()}>
-                                    <p className="font-bold text-slate-900">Link pronto</p>
-                                    <p className="text-sm text-slate-500">La scheda di sola lettura è pronta da condividere.</p>
-                                    <button className="btn-primary w-full py-3" onClick={async () => { const d = pendingShare; setPendingShare(null); try { await navigator.share(d); } catch { /* annullato */ } }}>Condividi</button>
-                                    <button className="btn-secondary w-full" onClick={() => { navigator.clipboard.writeText(pendingShare.text).then(() => showToast('Copiato con il link!', 'success')); setPendingShare(null); }}>Copia testo e link</button>
-                                </div>
-                            </div>, document.body)}
+
                         <button onClick={() => onEdit(item)} className="p-2 text-slate-500 hover:text-slate-900 hover:bg-white rounded-lg transition-colors border border-transparent hover:border-slate-200" title="Modifica">
                             <PencilIcon className="w-5 h-5" />
                         </button>

@@ -1,11 +1,12 @@
 
 import React, { useMemo, useState, useEffect, useRef } from 'react';
 import { FEATURES } from '../lib/features';
+import { useShare } from '../contexts/ShareContext';
 import { 
   PlusIcon, ArrowRightIcon, ExclamationTriangleIcon, PencilIcon,
   ClockIcon, CubeIcon, ClipboardCheckIcon, ArchiveIcon, BoxIcon,
   DownloadIcon, UploadIcon, HistoryIcon, WrenchIcon, CheckCircleIcon,
-  DocumentTextIcon, TrashIcon, ChevronDownIcon, SparklesIcon, PrinterIcon
+  DocumentTextIcon, TrashIcon, ChevronDownIcon, SparklesIcon, PrinterIcon, ShareIcon
 } from './Icons';
 import { HistoryLog, GoodsType, GoodsItem, GoodsStatus, InventoryItem } from '../lib/types';
 import { getActionVisuals, getCleanActionVerb, humanizeDetails } from '../utils/actions';
@@ -253,6 +254,7 @@ interface DashboardProps {
 const MONTH_LABELS = ['Gen', 'Feb', 'Mar', 'Apr', 'Mag', 'Giu', 'Lug', 'Ago', 'Set', 'Ott', 'Nov', 'Dic'];
 
 const Dashboard: React.FC<DashboardProps> = ({ onNavigate, logs, goodsItems, inventoryItems, onEditItem, onTogglePreparation, onUpdateCustomsStatus, onDeleteItem, isMasterAdmin = false }) => {
+  const shareItem = useShare();
   const { showToast } = useToast();
   const [isLogOpen, setIsLogOpen] = useState(false);
   const [selectedYear, setSelectedYear] = useState<number>(() => new Date().getFullYear());
@@ -731,6 +733,14 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate, logs, goodsItems, inv
                           </button>
                         )}
                         <button
+                          onClick={(e) => { e.stopPropagation(); shareItem(item); }}
+                          className="flex items-center gap-1 text-[10px] font-semibold text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 border border-slate-200/80 px-2 py-1 rounded-lg transition-colors cursor-pointer"
+                          title="Condividi" aria-label="Condividi"
+                        >
+                          <ShareIcon className="w-3 h-3 text-slate-500" />
+                          <span className="hidden sm:inline">Condividi</span>
+                        </button>
+                        <button
                           onClick={() => onEditItem(item, pendingCasesItems)}
                           className="flex items-center gap-1 text-[10px] font-semibold text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 border border-slate-200/80 px-2 py-1 rounded-lg transition-colors cursor-pointer"
                           title="Apri e gestisci scheda"
@@ -864,6 +874,13 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate, logs, goodsItems, inv
                                       className="hidden sm:block"
                                     />
 
+                                    <button
+                                        onClick={(e) => { e.stopPropagation(); shareItem(item); }}
+                                        className="shrink-0 w-9 h-9 flex items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 hover:text-slate-900 hover:bg-slate-50 shadow-sm"
+                                        title="Condividi" aria-label="Condividi"
+                                    >
+                                        <ShareIcon className="w-4 h-4" />
+                                    </button>
                                     <button
                                         onClick={() => onEditItem(item, incompleteOutgoingItems)}
                                         className="text-[9px] font-black text-white bg-amber-600 hover:bg-amber-700 px-3 py-2 rounded-xl shadow-sm transition-all flex items-center justify-center gap-1.5 whitespace-nowrap w-full sm:w-40"

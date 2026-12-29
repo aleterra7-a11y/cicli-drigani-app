@@ -8,6 +8,7 @@ import { AuthContext } from '../src/contexts/AuthContext';
 import { DataContext } from '../src/contexts/DataContext';
 import { ToastProvider } from '../src/contexts/ToastContext';
 import { EditorsProvider } from '../src/contexts/EditorsContext';
+import { ShareProvider } from '../src/contexts/ShareContext';
 import { can } from '../src/lib/permissions';
 import { GoodsType, GoodsStatus, QuoteStatus, AssemblyStatus, AssemblyDeliveryMethod } from '../src/lib/types';
 
@@ -61,9 +62,9 @@ createRoot(document.getElementById('root')!).render(
   <ToastProvider>
     <AuthContext.Provider value={auth}>
       <DataContext.Provider value={data}>
-        <EditorsProvider>
+        <ShareProvider><EditorsProvider>
           <RouterProvider router={createMemoryRouter(routes as any, { initialEntries: [path] })} />
-        </EditorsProvider>
+        </EditorsProvider></ShareProvider>
       </DataContext.Provider>
     </AuthContext.Provider>
   </ToastProvider>,

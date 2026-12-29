@@ -4,6 +4,7 @@ import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { ToastProvider } from './contexts/ToastContext';
 import { DataProvider } from './contexts/DataContext';
 import { EditorsProvider } from './contexts/EditorsContext';
+import { ShareProvider } from './contexts/ShareContext';
 import AppLayout from './layout/AppLayout';
 import Login from './components/Login';
 import Skeleton from './components/Skeleton';
@@ -88,9 +89,11 @@ const Gate: React.FC = () => {
   if (pending) return <PendingScreen />;
   return (
     <DataProvider>
+      <ShareProvider>
       <EditorsProvider>
         <RouterProvider router={router} />
       </EditorsProvider>
+      </ShareProvider>
     </DataProvider>
   );
 };
