@@ -13,7 +13,8 @@ const AssemblyForm = lazy(() => import('../components/AssemblyForm'));
 const InventoryReceivingModal = lazy(() => import('../components/InventoryReceivingModal'));
 
 interface Editors {
-  editGoods: (item: GoodsItem) => void;
+  /** list: l'elenco da cui si apre (avanti/indietro restano dentro quell'elenco, nell'ordine mostrato) */
+  editGoods: (item: GoodsItem, list?: GoodsItem[]) => void;
   receiveGoods: (item: GoodsItem) => void;
   editAssembly: (item: AssemblyItem | null) => void;
   deleteGoods: (item: GoodsItem) => Promise<void>;
@@ -28,6 +29,7 @@ export const EditorsProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const { showToast } = useToast();
   const actor = useActor();
   const [goodsItem, setGoodsItem] = useState<GoodsItem | null>(null);
+  const [navIds, setNavIds] = useState<string[] | null>(null);
   const [receiving, setReceiving] = useState<GoodsItem | null>(null);
   const [assembly, setAssembly] = useState<AssemblyItem | null | undefined>(undefined);
   const [saving, setSaving] = useState(false);
@@ -41,12 +43,16 @@ export const EditorsProvider: React.FC<{ children: React.ReactNode }> = ({ child
   // Navigazione avanti/indietro tra le registrazioni dello stesso tipo, in ordine di numero
   const siblings = useMemo(() => {
     if (!goodsItem) return [];
+    if (navIds && navIds.includes(goodsItem.id)) {
+      const byId = new Map(goods.map((g) => [g.id, g]));
+      return navIds.map((id) => byId.get(id)).filter(Boolean) as GoodsItem[];
+    }
     return goods.filter((g) => g.type === goodsItem.type).sort((a, b) => {
       const ra = a.registrationNumber ?? -1;
       const rb = b.registrationNumber ?? -1;
       return ra !== rb ? ra - rb : (a.createdAt || '').localeCompare(b.createdAt || '');
     });
-  }, [goods, goodsItem]);
+  }, [goods, goodsItem, navIds]);
   const editIndex = goodsItem ? siblings.findIndex((g) => g.id === goodsItem.id) : -1;
   const prevItem = editIndex > 0 ? siblings[editIndex - 1] : null;
   const nextItem = editIndex !== -1 && editIndex < siblings.length - 1 ? siblings[editIndex + 1] : null;
@@ -64,8 +70,9 @@ export const EditorsProvider: React.FC<{ children: React.ReactNode }> = ({ child
   }, [actor, showToast]);
 
   const value = useMemo<Editors>(() => ({
-    editGoods: (item) => {
+    editGoods: (item, list) => {
       if (!can('goods.write')) { showToast('Il tuo ruolo può solo consultare le registrazioni.', 'info'); return; }
+      setNavIds(list && list.length > 1 ? list.map((g) => g.id) : null);
       setGoodsItem(item);
     },
     receiveGoods: (item) => setReceiving(item),

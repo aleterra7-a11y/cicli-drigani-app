@@ -174,7 +174,7 @@ interface HistoryItemProps {
     onUpdateStatus: (id: string, newStatus: GoodsStatus) => void;
     onPromoteToInventory?: (item: GoodsItem) => void;
     onUpdatePhotoQuickNotes: (itemId: string, photoIndex: number, quickNotes: string) => Promise<void>;
-    onEdit: (item: GoodsItem) => void;
+    onEdit: (item: GoodsItem, list?: GoodsItem[]) => void;
     itemLogs: HistoryLog[];
 }
 
@@ -601,7 +601,7 @@ interface HistoryListProps {
   onBulkUpdateStatus?: (ids: string[], newStatus: GoodsStatus) => Promise<void>;
   onPromoteToInventory?: (item: GoodsItem) => void;
   onUpdatePhotoQuickNotes: (itemId: string, photoIndex: number, quickNotes: string) => Promise<void>;
-  onEdit: (item: GoodsItem) => void;
+  onEdit: (item: GoodsItem, list?: GoodsItem[]) => void;
   itemIdToFocus?: string | null;
   onFocusHandled: () => void;
   initialFilterStatus?: GoodsStatus | 'ALL';
@@ -728,6 +728,7 @@ const HistoryList: React.FC<HistoryListProps> = ({ items, type, onUpdateStatus, 
     setIsLoadingFake(false);
   };
 
+  const editInList = React.useCallback((it: GoodsItem) => onEdit(it, processedItems), [onEdit, processedItems]);
   const totalPages = Math.ceil(processedItems.length / ITEMS_PER_PAGE);
   const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
   const currentItems = processedItems.slice(startIndex, startIndex + ITEMS_PER_PAGE);
@@ -820,7 +821,7 @@ const HistoryList: React.FC<HistoryListProps> = ({ items, type, onUpdateStatus, 
                         onUpdateStatus={onUpdateStatus}
                         onPromoteToInventory={onPromoteToInventory} 
                         onUpdatePhotoQuickNotes={onUpdatePhotoQuickNotes} 
-                        onEdit={onEdit} 
+                        onEdit={editInList} 
                         itemLogs={logsByItemId.get(item.id) || EMPTY_LOGS}
                     />
                 ))

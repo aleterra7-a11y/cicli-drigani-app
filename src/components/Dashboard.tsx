@@ -243,7 +243,7 @@ interface DashboardProps {
   logs: HistoryLog[];
   goodsItems: GoodsItem[];
   inventoryItems: InventoryItem[];
-  onEditItem: (item: GoodsItem) => void;
+  onEditItem: (item: GoodsItem, list?: GoodsItem[]) => void;
   onTogglePreparation: (itemId: string, isBeingPrepared: boolean) => void;
   onUpdateCustomsStatus?: (itemId: string, isCustomsRequired: boolean, customsDocStatus?: 'PENDING' | 'READY') => Promise<void>;
   onDeleteItem?: (itemId: string) => Promise<void> | void;
@@ -667,7 +667,7 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate, logs, goodsItems, inv
                     confirmMessage={`Sei sicuro di voler eliminare la registrazione ${item.registrationNumber ? `N° ${item.registrationNumber}` : ''} (${item.party})?`}
                   >
                     <div className="py-2.5 px-3 hover:bg-slate-50/70 transition-colors flex items-center justify-between gap-3 text-left">
-                      <div className="min-w-0 flex items-center gap-2 cursor-pointer flex-grow flex-wrap" onClick={() => onEditItem(item)}>
+                      <div className="min-w-0 flex items-center gap-2 cursor-pointer flex-grow flex-wrap" onClick={() => onEditItem(item, pendingCasesItems)}>
                         {item.registrationNumber !== undefined && (
                           <span className="text-[9px] font-mono font-bold bg-slate-100 text-slate-600 border border-slate-200/80 px-1.5 py-0.5 rounded shrink-0">
                             N° {item.registrationNumber}
@@ -731,7 +731,7 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate, logs, goodsItems, inv
                           </button>
                         )}
                         <button
-                          onClick={() => onEditItem(item)}
+                          onClick={() => onEditItem(item, pendingCasesItems)}
                           className="flex items-center gap-1 text-[10px] font-semibold text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 border border-slate-200/80 px-2 py-1 rounded-lg transition-colors cursor-pointer"
                           title="Apri e gestisci scheda"
                         >
@@ -781,7 +781,7 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate, logs, goodsItems, inv
                                   className="sm:hidden absolute top-2.5 right-2.5"
                                 />
 
-                                <div className="min-w-0 flex flex-col flex-grow cursor-pointer pr-14 sm:pr-0" onClick={() => onEditItem(item)}>
+                                <div className="min-w-0 flex flex-col flex-grow cursor-pointer pr-14 sm:pr-0" onClick={() => onEditItem(item, incompleteOutgoingItems)}>
                                     <div className="flex flex-wrap items-center gap-2">
                                       {item.registrationNumber !== undefined && (
                                         <span className="text-[9px] font-mono font-bold bg-slate-100 text-slate-600 border border-slate-200/80 px-1.5 py-0.5 rounded shrink-0">
@@ -865,7 +865,7 @@ const Dashboard: React.FC<DashboardProps> = ({ onNavigate, logs, goodsItems, inv
                                     />
 
                                     <button
-                                        onClick={() => onEditItem(item)}
+                                        onClick={() => onEditItem(item, incompleteOutgoingItems)}
                                         className="text-[9px] font-black text-white bg-amber-600 hover:bg-amber-700 px-3 py-2 rounded-xl shadow-sm transition-all flex items-center justify-center gap-1.5 whitespace-nowrap w-full sm:w-40"
                                     >
                                         <PencilIcon className="w-2.5 h-2.5" />
