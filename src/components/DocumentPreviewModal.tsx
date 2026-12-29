@@ -25,7 +25,7 @@ const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({ document: d
 
     return createPortal(
         <div 
-          className="fixed inset-0 bg-black/80 z-[70] flex flex-col justify-center items-center p-4 safe-overlay backdrop-blur-md animate-fade-in"
+          className="fixed inset-0 bg-slate-900/45 z-[70] flex flex-col justify-center items-center p-4 safe-overlay backdrop-blur-[2px] animate-fade-in"
           onClick={onClose}
         >
             <div 
